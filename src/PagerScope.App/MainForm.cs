@@ -36,9 +36,9 @@ public sealed partial class MainForm : Form
     private readonly ToolStripMenuItem _inputMenu = new("&Input");
     private readonly ToolStripMenuItem _rateMenu = new("Sample rate");
     private readonly ToolStripMenuItem _startItem = new("Start listening");
-    private readonly Button _startButton = new() { Text = "Start", Width = 80, Height = 26 };
+    private readonly Button _startButton = new() { Text = "Start", Width = 88, Height = 30, Tag = "primary" };
     private readonly LevelMeter _level = new() { Width = 420, Height = 22, Margin = new Padding(3, 5, 3, 3) };
-    private readonly Label _syncLabel = new() { AutoSize = true, Text = "Stopped", Padding = new Padding(6, 4, 6, 4), Margin = new Padding(6, 4, 3, 3), Tag = "pane-title" };
+    private readonly StatusBadge _syncLabel = new() { Text = "Stopped", Margin = new Padding(8, 4, 3, 3) };
     private readonly CheckBox _hideTone = new() { Text = "Hide tone-only pages" };
     private readonly CheckBox _hideNumeric = new() { Text = "Hide numeric pages" };
     private readonly CheckBox _groupSame = new() { Text = "Group the same page sent to many pagers" };
@@ -52,6 +52,8 @@ public sealed partial class MainForm : Form
     private readonly CheckBox _autoScroll = new() { Text = "Auto-scroll to new pages" };
     private readonly CheckBox _newestFirst = new() { Text = "Newest pages at the top" };
     private readonly CheckBox _logToFile = new() { Text = "Save to log" };
+    private readonly CheckBox _csvLogToFile = new() { Text = "Save to CSV log (opens in Excel)" };
+    private readonly CheckBox _wrapMessages = new() { Text = "Show long pages in full (word wrap)" };
     private readonly CheckBox _darkTheme = new() { Text = "Dark theme" };
     private readonly CheckBox _showCapcode = new() { Text = "Show capcode column" };
     private readonly CheckBox _showType = new() { Text = "Show type column" };
@@ -61,7 +63,10 @@ public sealed partial class MainForm : Form
     private readonly SplitContainer _split = new() { Dock = DockStyle.Fill, Orientation = Orientation.Horizontal, SplitterWidth = 6, FixedPanel = FixedPanel.None };
     private readonly DataGridView _grid = new();
     private readonly DataGridView _favGrid = new();
-    private readonly Label _favTitle = new() { Text = "  Favorites", Dock = DockStyle.Top, Height = 22, TextAlign = ContentAlignment.MiddleLeft, Tag = "pane-title" };
+    private readonly PaneHeader _listTitle = new() { Title = "Messages" };
+    private readonly PaneHeader _favTitle = new() { Title = "Favorites" };
+    private readonly SearchBox _search = new() { Placeholder = "Search pages and capcodes (Ctrl+F)", Width = 320 };
+    private IReadOnlyList<string> _searchWords = Array.Empty<string>();
     private readonly Font _boldFont = new("Consolas", 9.5f, FontStyle.Bold);
     private readonly MenuStrip _menu = new();
     private readonly StatusStrip _status = new();
@@ -69,6 +74,11 @@ public sealed partial class MainForm : Form
     private readonly ToolStripStatusLabel _countText = new();
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 100 };
     private bool _splitReady;
+
+    // PagerView-POCSAG: CSV log, alerts (see docs/UI-AND-ALERTS.md).
+    private readonly CsvLog _csvLog = new();
+    private AlertPopup? _alertPopup;
+    private int _alertCount;
 
     // Hidden: why the page would normally be hidden (null = shown). Kept only while "Show hidden pages" is on.
     private sealed record Entry(PagerMessage Message, FilterRule? Favorite, string? Hidden = null)
@@ -80,10 +90,25 @@ public sealed partial class MainForm : Form
         public List<string> Others { get; } = new();
 
         public string CapcodeCell => Others.Count == 0 ? Message.CapcodeText : $"{Message.CapcodeText} +{Others.Count}";
+
+        // PagerView-POCSAG: the alert rule the page set off and its level (1-5), or null and 0.
+        public AlertRule? Alert { get; set; }
+
+        public int AlertLevel { get; set; }
     }
 
     private const string PdwFiltersPath = @"C:\pdw3.12-full\filters.ini";
     private const int ColTime = 0, ColFreq = 1, ColCapcode = 2, ColType = 3, ColLabel = 4, ColMessage = 5;
+
+    // PagerView-POCSAG: list fonts. Page text and labels in the UI font; times, frequencies and capcodes in the
+    // monospaced one so their digits line up.
+    private const float ListSansSize = 10f;
+    private const float ListMonoSize = 9.5f;
+    private static bool IsMonoColumn(int col) => col is ColTime or ColFreq or ColCapcode;
+
+    // A wrapped page longer than this is cut in the list (the whole page is a double-click away), so one runaway
+    // page cannot fill the screen.
+    private const int MaxWrappedChars = 1000;
 
     public MainForm()
     {
@@ -93,7 +118,7 @@ public sealed partial class MainForm : Form
         Height = 860;
         StartPosition = FormStartPosition.CenterScreen;
         RestoreWindow();
-        Font = new Font("Segoe UI", 9f);
+        Font = Theme.UiFont; // PagerView-POCSAG: bundled font (was Segoe UI 9)
 
         LoadSettingsIntoControls();
         RefreshSdrDevices();
@@ -101,6 +126,7 @@ public sealed partial class MainForm : Form
         RefreshDevices();
         ApplyTheme();
         ApplyColumns();
+        ApplyDisplayColors(_settings.DisplayColors); // PagerView-POCSAG
         Shown += (_, _) =>
         {
             RestoreSplit();
@@ -142,6 +168,24 @@ public sealed partial class MainForm : Form
         _newestFirst.CheckedChanged += (_, _) => RebuildGrid();
         _showHidden.CheckedChanged += (_, _) => RebuildGrid();
         _showScope.CheckedChanged += (_, _) => _scope.Visible = _showScope.Checked;
+        // PagerView-POCSAG: word wrap, CSV log and the search box.
+        _wrapMessages.CheckedChanged += (_, _) =>
+        {
+            ApplyWrap();
+            RebuildGrid();
+        };
+        _csvLogToFile.CheckedChanged += (_, _) =>
+        {
+            if (_csvLogToFile.Checked)
+            {
+                _statusText.Text = "Saving pages to " + Path.Combine(_csvLog.Folder, CsvLog.FileName(DateTime.Now)) + " (a new file each day)";
+            }
+        };
+        _search.QueryChanged += (_, _) =>
+        {
+            _searchWords = MessageSearch.Words(_search.Query);
+            RebuildGrid();
+        };
         _split.SplitterMoved += (_, _) =>
         {
             if (_splitReady && _split.Height > 0)
@@ -164,24 +208,36 @@ public sealed partial class MainForm : Form
 
     private void BuildLayout()
     {
-        var top = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(6, 4, 6, 4), WrapContents = false };
+        var top = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(8, 6, 8, 6), WrapContents = false };
         top.Controls.Add(_startButton);
         top.Controls.Add(BuildFrequencyStrip());
         top.Controls.Add(Caption("Signal"));
         top.Controls.Add(_level);
         top.Controls.Add(_syncLabel);
+        _topBar = top;
+        top.SizeChanged += (_, _) => AlignTopBar();
+        _syncLabel.SizeChanged += (_, _) => AlignTopBar();
 
         SetUpGrid(_grid);
         SetUpGrid(_favGrid);
         RestoreColumnWidths(_grid, "main");
         RestoreColumnWidths(_favGrid, "fav");
+        ApplyWrap();
+        // PagerView-POCSAG: a title strip over each list; the search box sits in the upper one and filters both.
+        _listTitle.Tools.Controls.Add(_search);
         _split.Panel1.Controls.Add(_grid);
+        _split.Panel1.Controls.Add(_listTitle);
         _split.Panel2.Controls.Add(_favGrid);
         _split.Panel2.Controls.Add(_favTitle);
 
         _status.Items.Add(_statusText);
         _status.Items.Add(_radioInfo);
         _status.Items.Add(_countText);
+        // PagerView-POCSAG: the counts are shorter now; the tooltip says what the hidden ones are.
+        _status.ShowItemToolTips = true;
+        _countText.AutoToolTip = false;
+        _countText.ToolTipText = "Pages not shown: ignored by an ignore rule, unreadable (encrypted or data), test and keep-alive pages,\n" +
+                                 "and repeats of a page to the same pager. View > Show hidden pages too lists them greyed, with the reason.";
 
         _scope.Visible = _showScope.Checked;
         _scope.Height = 90;
@@ -205,7 +261,7 @@ public sealed partial class MainForm : Form
         {
             if (c.AutoSizeMode != DataGridViewAutoSizeColumnMode.Fill && _settings.ColumnWidths.TryGetValue(key + ":" + c.HeaderText, out int w) && w >= 20)
             {
-                c.Width = w;
+                c.Width = Math.Max(w, c.MinimumWidth);
             }
         }
         grid.ColumnWidthChanged += (_, e) =>
@@ -242,8 +298,14 @@ public sealed partial class MainForm : Form
         grid.RowHeadersVisible = false;
         grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
         grid.AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.None;
-        grid.DefaultCellStyle.Font = new Font("Consolas", 9.5f);
-        grid.ColumnHeadersDefaultCellStyle.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
+        // PagerView-POCSAG: bundled fonts (were Consolas 9.5 and Segoe UI 9 bold), a little more room in each
+        // cell, and text at the top of its cell so a wrapped page and its time start on the same line.
+        grid.DefaultCellStyle.Font = UiFonts.Sans(ListSansSize);
+        grid.DefaultCellStyle.Padding = new Padding(4, 3, 4, 3);
+        grid.DefaultCellStyle.Alignment = DataGridViewContentAlignment.TopLeft;
+        grid.ColumnHeadersDefaultCellStyle.Font = UiFonts.Sans(9f, FontStyle.Bold);
+        grid.ColumnHeadersDefaultCellStyle.Padding = new Padding(4, 5, 4, 5);
+        grid.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize;
         grid.Columns.Add(Column("Date / time", 160));
         grid.Columns.Add(Column("MHz", 85));
         grid.Columns.Add(Column("Capcode", 100));
@@ -253,6 +315,15 @@ public sealed partial class MainForm : Form
         messageColumn.AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
         messageColumn.MinimumWidth = 250;
         grid.Columns.Add(messageColumn);
+        foreach (DataGridViewColumn c in grid.Columns)
+        {
+            if (IsMonoColumn(c.Index))
+            {
+                c.DefaultCellStyle.Font = UiFonts.Mono(ListMonoSize);
+            }
+        }
+        grid.Columns[ColTime].MinimumWidth = TextRenderer.MeasureText("2026-12-10 00:00:00", UiFonts.Mono(ListMonoSize)).Width + 12;
+        grid.RowTemplate.Height = TextRenderer.MeasureText("Ag", UiFonts.Sans(ListSansSize)).Height + 8;
         grid.ContextMenuStrip = BuildContextMenu(grid);
         grid.CellDoubleClick += (_, e) => { if (e.RowIndex >= 0) ShowWholePage(grid); };
         grid.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) { e.Handled = true; ShowWholePage(grid); } };
@@ -264,7 +335,7 @@ public sealed partial class MainForm : Form
         {
             string? label = grid.SelectedRows[0].Cells[ColLabel].Value as string;
             Entry? entry = _all.FirstOrDefault(x => ReferenceEquals(x.Message, m));
-            using var view = new MessageViewForm(m, label, _theme, entry?.Others);
+            using var view = new MessageViewForm(m, label, _theme, entry?.Others, entry?.Alert == null ? null : AlertText(entry.AlertLevel) + ", " + entry.Alert.Describe());
             view.ShowDialog(this);
         }
     }
@@ -290,6 +361,47 @@ public sealed partial class MainForm : Form
         _spectrumView.Theme = _theme;
         _freqDisplay.Theme = _theme;
         UpdateSyncLabel();
+        // PagerView-POCSAG: the alert pop-up is made again in the new colours when next needed.
+        if (_alertPopup != null && !_alertPopup.Visible)
+        {
+            _alertPopup.Dispose();
+            _alertPopup = null;
+        }
+        AlignTopBar();
+    }
+
+    private FlowLayoutPanel? _topBar;
+
+    // PagerView-POCSAG: the controls along the top sit centred on one line whatever their heights at the
+    // current Windows text size, and the signal bar takes the room that is left (160 to 420 pixels).
+    private void AlignTopBar()
+    {
+        if (_topBar == null)
+        {
+            return;
+        }
+        List<Control> items = _topBar.Controls.Cast<Control>().ToList();
+        List<Control> all = items.Where(c => c != _freqStrip).Concat(_freqStrip?.Controls.Cast<Control>() ?? Enumerable.Empty<Control>()).ToList();
+        int row = all.Max(c => c.Height);
+        foreach (Control c in all)
+        {
+            int top = Math.Max(0, (row - c.Height) / 2);
+            if (c.Margin.Top != top || c.Margin.Bottom != 0)
+            {
+                c.Margin = new Padding(c.Margin.Left, top, c.Margin.Right, 0);
+            }
+        }
+        if (_freqStrip != null && (_freqStrip.Margin.Top != 0 || _freqStrip.Margin.Bottom != 0))
+        {
+            _freqStrip.Margin = new Padding(_freqStrip.Margin.Left, 0, _freqStrip.Margin.Right, 0);
+        }
+        int used = items.Where(c => c != _level && (c != _freqStrip || UsingSdr)).Sum(c => c.Width + c.Margin.Horizontal)
+                   + _topBar.Padding.Horizontal + _level.Margin.Horizontal + 8;
+        int width = Math.Clamp(_topBar.ClientSize.Width - used, 160, 420);
+        if (_level.Width != width)
+        {
+            _level.Width = width;
+        }
     }
 
     private void RestoreSplit()
@@ -322,6 +434,7 @@ public sealed partial class MainForm : Form
         file.DropDownItems.Add(diag);
         file.DropDownItems.Add(new ToolStripMenuItem("Screenshot to desktop", null, (_, _) => TakeScreenshot(), Keys.F12));
         file.DropDownItems.Add("Open log folder", null, (_, _) => OpenLogFolder());
+        file.DropDownItems.Add("Export the lists to CSV...", null, (_, _) => ExportCsv()); // PagerView-POCSAG
         file.DropDownItems.Add(new ToolStripSeparator());
         file.DropDownItems.Add("Exit", null, (_, _) => Close());
 
@@ -333,6 +446,7 @@ public sealed partial class MainForm : Form
         view.DropDownItems.Add(MenuToggle(_showRadio));
         view.DropDownItems.Add(MenuToggle(_showScope));
         view.DropDownItems.Add("Reset waterfall view", null, (_, _) => ResetRadioView());
+        view.DropDownItems.Add("Spectrum and waterfall colours...", null, (_, _) => EditDisplayColors()); // PagerView-POCSAG
         view.DropDownItems.Add(new ToolStripSeparator());
         view.DropDownItems.Add(MenuToggle(_hideErrors));
         view.DropDownItems.Add(MenuToggle(_hideUnreadable));
@@ -366,7 +480,10 @@ public sealed partial class MainForm : Form
         view.DropDownItems.Add(new ToolStripSeparator());
         view.DropDownItems.Add(MenuToggle(_newestFirst));
         view.DropDownItems.Add(MenuToggle(_autoScroll));
+        view.DropDownItems.Add(MenuToggle(_wrapMessages)); // PagerView-POCSAG
+        view.DropDownItems.Add(new ToolStripMenuItem("Search the lists", null, (_, _) => _search.FocusBox(), Keys.Control | Keys.F)); // PagerView-POCSAG
         view.DropDownItems.Add(MenuToggle(_logToFile));
+        view.DropDownItems.Add(MenuToggle(_csvLogToFile)); // PagerView-POCSAG
         view.DropDownItems.Add(new ToolStripSeparator());
         view.DropDownItems.Add(new ToolStripMenuItem("Clear the messages list (top)", null, (_, _) => ClearList(favorites: false), Keys.Control | Keys.Delete));
         view.DropDownItems.Add("Clear the favorites list (bottom)", null, (_, _) => ClearList(favorites: true));
@@ -425,6 +542,7 @@ public sealed partial class MainForm : Form
         _menu.Items.Add(BuildRadioMenu());
         _menu.Items.Add(view);
         _menu.Items.Add(filters);
+        _menu.Items.Add(BuildAlertsMenu()); // PagerView-POCSAG
         _menu.Items.Add(help);
         StickyMenus.Attach(_menu);
     }
@@ -682,7 +800,7 @@ public sealed partial class MainForm : Form
 
     private static Label Caption(string text)
     {
-        return new Label { Text = text, AutoSize = true, Padding = new Padding(0, 6, 0, 0), Margin = new Padding(10, 3, 3, 3) };
+        return new Label { Text = text, AutoSize = true, Margin = new Padding(14, 3, 3, 3), Tag = "dim" };
     }
 
     private static DataGridViewTextBoxColumn Column(string name, int width)
@@ -788,7 +906,7 @@ public sealed partial class MainForm : Form
     private ContextMenuStrip BuildContextMenu(DataGridView grid)
     {
         var menu = new ContextMenuStrip();
-        menu.Items.Add(new ToolStripMenuItem("Show the whole page (double-click)", null, (_, _) => ShowWholePage(grid)) { Font = new Font(menu.Font, FontStyle.Bold) });
+        menu.Items.Add(new ToolStripMenuItem("Show the whole page (double-click)", null, (_, _) => ShowWholePage(grid)) { Font = UiFonts.Sans(9.5f, FontStyle.Bold) });
         menu.Items.Add("Copy message", null, (_, _) => CopySelected(grid, m => m.Text));
         menu.Items.Add("Copy capcode", null, (_, _) => CopySelected(grid, m => m.CapcodeText));
         menu.Items.Add("Copy whole row", null, (_, _) => CopySelected(grid, FormatLine));
@@ -832,6 +950,23 @@ public sealed partial class MainForm : Form
                 EditFilters(new FilterRule { Kind = FilterKind.Text, Text = m.Text.Length > 60 ? m.Text.Substring(0, 60) : m.Text, Reject = true });
             }
         });
+        // PagerView-POCSAG: alert rules from a page.
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add("Alert on this capcode...", null, (_, _) =>
+        {
+            if (SelectedMessage(grid) is PagerMessage m)
+            {
+                EditAlerts(new AlertRule { Kind = AlertMatchKind.Capcode, Pattern = m.CapcodeText, Level = Math.Min(2, AlertLevelCount) });
+            }
+        });
+        menu.Items.Add("Alert on text from this page...", null, (_, _) =>
+        {
+            if (SelectedMessage(grid) is PagerMessage m)
+            {
+                string text = DisplayText(m.Text).Replace(" | ", " ").Trim();
+                EditAlerts(new AlertRule { Kind = AlertMatchKind.Text, Pattern = text.Length > 60 ? text.Substring(0, 60).TrimEnd() : text, Level = Math.Min(2, AlertLevelCount) });
+            }
+        });
         return menu;
     }
 
@@ -847,6 +982,8 @@ public sealed partial class MainForm : Form
         _autoScroll.Checked = _settings.AutoScroll;
         _newestFirst.Checked = _settings.NewestFirst;
         _logToFile.Checked = _settings.LogToFile;
+        _csvLogToFile.Checked = _settings.CsvLog; // PagerView-POCSAG
+        _wrapMessages.Checked = _settings.WrapMessages;
         _darkTheme.Checked = _settings.DarkTheme;
         _showCapcode.Checked = _settings.ShowCapcode;
         _showType.Checked = _settings.ShowType;
@@ -856,6 +993,17 @@ public sealed partial class MainForm : Form
         _showFrequency.Checked = _settings.ShowFrequency;
         _showFreqName.Checked = _settings.ShowFrequencyName;
         _log.Folder = _settings.LogFolder;
+        _csvLog.Folder = _settings.LogFolder;
+        // PagerView-POCSAG: settings files from before alerts, or edited by hand, get workable values.
+        _settings.DisplayColors ??= new DisplayColorSettings();
+        _settings.AlertRules ??= new List<AlertRule>();
+        _settings.AlertLevels ??= AlertLevelSettings.Defaults();
+        List<AlertLevelSettings> defaults = AlertLevelSettings.Defaults();
+        while (_settings.AlertLevels.Count < defaults.Count)
+        {
+            _settings.AlertLevels.Add(defaults[_settings.AlertLevels.Count]);
+        }
+        _settings.AlertLevelCount = Math.Clamp(_settings.AlertLevelCount, 1, 5);
     }
 
     private void SaveSettingsFromControls()
@@ -877,6 +1025,8 @@ public sealed partial class MainForm : Form
         Rectangle bounds = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
         _settings.Window = new[] { bounds.X, bounds.Y, bounds.Width, bounds.Height };
         _settings.LogToFile = _logToFile.Checked;
+        _settings.CsvLog = _csvLogToFile.Checked; // PagerView-POCSAG
+        _settings.WrapMessages = _wrapMessages.Checked;
         _settings.DarkTheme = _darkTheme.Checked;
         _settings.ShowCapcode = _showCapcode.Checked;
         _settings.ShowType = _showType.Checked;
@@ -1023,35 +1173,42 @@ public sealed partial class MainForm : Form
         _statusText.Text = "Stopped";
     }
 
+    // PagerView-POCSAG: the sync indicator is a badge (green dot = sync, amber = no audio, grey otherwise).
     private void UpdateSyncLabel()
     {
         DecoderHub? hub = _hub;
+        string text;
+        StatusBadge.Kinds kind;
         if (_running && _engine != null)
         {
-            _syncLabel.Text = RadioSynced ? RadioSyncName + " sync" : _engine.Channels.Count == 0 ? "No channel" : "Searching";
-            _syncLabel.BackColor = RadioSynced ? _theme.SyncBack : _theme.PaneTitle;
+            text = RadioSynced ? RadioSyncName + " sync" : _engine.Channels.Count == 0 ? "No channel" : "Searching";
+            kind = RadioSynced ? StatusBadge.Kinds.Good : StatusBadge.Kinds.Idle;
         }
         else if (!_running || hub == null)
         {
-            _syncLabel.Text = "Stopped";
-            _syncLabel.BackColor = _theme.PaneTitle;
+            text = "Stopped";
+            kind = StatusBadge.Kinds.Idle;
         }
         else if (hub.Synced)
         {
-            _syncLabel.Text = hub.SyncName + " sync";
-            _syncLabel.BackColor = _theme.SyncBack;
+            text = hub.SyncName + " sync";
+            kind = StatusBadge.Kinds.Good;
         }
         else if (hub.InputLevel < 0.01)
         {
-            _syncLabel.Text = "No audio";
-            _syncLabel.BackColor = _theme.WarnBack;
+            text = "No audio";
+            kind = StatusBadge.Kinds.Warn;
         }
         else
         {
-            _syncLabel.Text = "Searching";
-            _syncLabel.BackColor = _theme.PaneTitle;
+            text = "Searching";
+            kind = StatusBadge.Kinds.Idle;
         }
-        _syncLabel.ForeColor = _theme.Text;
+        if (_syncLabel.Text != text)
+        {
+            _syncLabel.Text = text;
+        }
+        _syncLabel.Kind = kind;
     }
 
     private void OnAudioStopped(string reason)
@@ -1155,8 +1312,8 @@ public sealed partial class MainForm : Form
         {
             return;
         }
-        Font font = grid.DefaultCellStyle.Font ?? grid.Font;
-        int need = TextRenderer.MeasureText(text, font).Width + 14;
+        Font font = c.DefaultCellStyle.Font ?? grid.DefaultCellStyle.Font ?? grid.Font; // PagerView-POCSAG: the column's own font
+        int need = TextRenderer.MeasureText(text, font).Width + 16;
         if (need > c.Width && need < 400)
         {
             c.Width = need;
@@ -1241,6 +1398,7 @@ public sealed partial class MainForm : Form
             // Seen before repeat-dropping, so a page on a steady timer is recognised even when its copies are dropped.
             bool housekeeping = _housekeeping.IsTimedRepeat(m) || Housekeeping.LooksLikeTest(m.Text);
             string? hidden = null;
+            AlertRule? alert = null;
             FilterResult result = _filters.Evaluate(m, _settings.UseIgnoreRules);
             if (result.Rejected && !_settings.UseIgnoreRules)
             {
@@ -1258,6 +1416,13 @@ public sealed partial class MainForm : Form
                 {
                     _filtersDirty = true;
                 }
+                // PagerView-POCSAG: alert rules are checked for every page that is not a repeat or ignored. Like a
+                // favorite, a page that sets off an alert is never hidden as a test page or as unreadable.
+                if (!result.Rejected)
+                {
+                    alert = AlertRules.Evaluate(_settings.AlertRules, m, AlertLevelCount);
+                }
+                bool keep = result.Favorite || alert != null;
                 if (result.Rejected)
                 {
                     _ignoredCount++;
@@ -1265,32 +1430,45 @@ public sealed partial class MainForm : Form
                     FilterRule rule = result.RejectRule!;
                     hidden = rule.Kind == FilterKind.Text ? $"ignore rule text \"{rule.Text}\"" : $"ignore rule capcode {rule.Capcode}";
                 }
-                else if (!result.Favorite && _hideTests.Checked && housekeeping)
+                else if (!keep && _hideTests.Checked && housekeeping)
                 {
                     _testCount++;
                     hidden = "test/keep-alive";
                 }
                 // A favorite is always shown; anything else that is not readable text is dropped when asked.
-                else if (!result.Favorite && _hideUnreadable.Checked && (m.Type == PageType.Binary || Readability.LooksUnreadable(m.Text)))
+                else if (!keep && _hideUnreadable.Checked && (m.Type == PageType.Binary || Readability.LooksUnreadable(m.Text)))
                 {
                     _unreadableCount++;
                     NoteRejected("Unreadable Message", m);
                     hidden = "unreadable";
                 }
             }
-            WriteDiag(m, hidden ?? (Passes(new Entry(m, null, null)) ? "shown" : m.HasErrors && _hideErrors.Checked ? "damaged" : "tone"));
+            int alertLevel = alert != null ? AlertRules.EffectiveLevel(alert, AlertLevelCount) : 0;
+            WriteDiag(m, hidden ?? (Passes(new Entry(m, null, null) { AlertLevel = alertLevel }) ? "shown" : m.HasErrors && _hideErrors.Checked ? "damaged" : "tone"));
             if (hidden != null && !_showHidden.Checked)
             {
                 continue;
             }
             var entry = new Entry(m, hidden == null ? result.FavoriteRule : null, hidden);
+            if (hidden == null && alert != null)
+            {
+                entry.Alert = alert;
+                entry.AlertLevel = alertLevel;
+            }
             if (hidden == null && _groupSame.Checked && FindSamePage(entry) is Entry group)
             {
+                // PagerView-POCSAG: this copy may set off a higher alert than the row has (a capcode alert on one of
+                // the pagers); the row then takes this copy's alert, and the alert goes off.
+                bool louder = entry.AlertLevel > group.AlertLevel;
                 // The same page to another pager: one row with "+N" instead of a new row (like PDW's message-only duplicate check).
                 if (group.Message.HasErrors && !m.HasErrors)
                 {
                     // Show the clean copy instead of the damaged one; the damaged one's capcode joins the "+N" list.
-                    var better = new Entry(m, group.Favorite, null);
+                    var better = new Entry(m, group.Favorite, null)
+                    {
+                        Alert = louder ? entry.Alert : group.Alert,
+                        AlertLevel = Math.Max(entry.AlertLevel, group.AlertLevel),
+                    };
                     better.Others.Add(group.Message.CapcodeText);
                     better.Others.AddRange(group.Others);
                     _all[_all.IndexOf(group)] = better;
@@ -1299,11 +1477,28 @@ public sealed partial class MainForm : Form
                 else
                 {
                     group.Others.Add(m.CapcodeText);
+                    if (louder)
+                    {
+                        group.Alert = entry.Alert;
+                        group.AlertLevel = entry.AlertLevel;
+                    }
                     UpdateCapcodeCell(group);
+                    if (louder)
+                    {
+                        RestyleRow(group);
+                    }
                 }
                 if (_logToFile.Checked)
                 {
                     _log.Write(m, result.Label);
+                }
+                if (_csvLogToFile.Checked)
+                {
+                    _csvLog.Write(m, SavedName(m.FrequencyHz), result.Label, AlertText(entry.AlertLevel));
+                }
+                if (louder)
+                {
+                    FireAlert(m, entry.AlertLevel, entry.Alert!);
                 }
                 continue;
             }
@@ -1312,17 +1507,26 @@ public sealed partial class MainForm : Form
             {
                 _log.Write(m, result.Label);
             }
+            if (_csvLogToFile.Checked && hidden == null)
+            {
+                _csvLog.Write(m, SavedName(m.FrequencyHz), result.Label, AlertText(entry.AlertLevel));
+            }
             if (entry.InFavPane)
             {
-                if (_settings.BeepOnFavorite)
+                // PagerView-POCSAG: no favorite beep when an alert sound is about to play for the same page.
+                if (_settings.BeepOnFavorite && !AlertPlaysSound(entry.AlertLevel))
                 {
                     System.Media.SystemSounds.Exclamation.Play();
                 }
             }
-            if (Passes(entry))
+            if (Passes(entry) && MatchesSearch(entry))
             {
                 AddRow(entry);
                 added = true;
+            }
+            if (entry.AlertLevel > 0)
+            {
+                FireAlert(m, entry.AlertLevel, entry.Alert!);
             }
         }
         if (_all.Count > MaxRows * 2)
@@ -1351,13 +1555,37 @@ public sealed partial class MainForm : Form
         {
             _scope.Refresh();
         }
-        _favTitle.Text = $"  Favorites ({_favoriteCount})";
+        UpdatePaneTitles();
         if (_recorder.IsRecording)
         {
             _statusText.Text = $"Recording {_recorder.Length:mm\\:ss} to {_recorder.Path}";
         }
         string logNote = _log.LastError != null ? "   Log error: " + _log.LastError : "";
-        _countText.Text = $"{_shownCount} shown, {_favoriteCount} favorites, {(_settings.UseIgnoreRules ? $"{_ignoredCount} ignored" : "IGNORE RULES OFF")}, {_unreadableCount} unreadable hidden, {_testCount} test/keep-alive hidden, {_duplicateCount} repeats dropped{logNote}";
+        // PagerView-POCSAG: CSV log pages waiting for the file (open in Excel), alert sound problems, alert count.
+        if (_csvLog.Waiting > 0 && (DateTime.Now - _csvRetryAt).TotalSeconds >= 5)
+        {
+            _csvRetryAt = DateTime.Now;
+            _csvLog.Flush();
+        }
+        if (_csvLog.Waiting > 0)
+        {
+            logNote += $"   CSV log: {_csvLog.Waiting} pages waiting (close the file in Excel): {_csvLog.LastError}";
+        }
+        if (AlertSounds.LastError != null)
+        {
+            logNote += "   Alert sound: " + AlertSounds.LastError;
+        }
+        _countText.Text = $"{_shownCount} shown \u00b7 {_favoriteCount} favorites \u00b7 {_alertCount} alerts     Hidden: {(_settings.UseIgnoreRules ? $"{_ignoredCount} ignored" : "IGNORE RULES OFF")}, {_unreadableCount} unreadable, {_testCount} test/keep-alive, {_duplicateCount} repeats{logNote}";
+    }
+
+    private DateTime _csvRetryAt;
+
+    // PagerView-POCSAG: the counts in the list titles ("Messages  128 pages", or matches while searching).
+    private void UpdatePaneTitles()
+    {
+        string Count(int n) => _searchWords.Count > 0 ? $"{n:N0} {(n == 1 ? "match" : "matches")}" : $"{n:N0} {(n == 1 ? "page" : "pages")}";
+        _listTitle.Detail = Count(_shownCount);
+        _favTitle.Detail = Count(_favoriteCount);
     }
 
     // Saves a picture of the PagerView window to the desktop, like SDRTrunk's screenshot button.
@@ -1476,6 +1704,11 @@ public sealed partial class MainForm : Form
         {
             return false;
         }
+        // PagerView-POCSAG: a page that set off an alert is shown whatever the View options below say.
+        if (e.AlertLevel > 0)
+        {
+            return true;
+        }
         if (_hideTone.Checked && m.Type == PageType.Tone)
         {
             return false;
@@ -1492,6 +1725,12 @@ public sealed partial class MainForm : Form
         return true;
     }
 
+    // PagerView-POCSAG: the search box. Every word typed must be found in the page, its capcodes or its label.
+    private bool MatchesSearch(Entry e)
+    {
+        return _searchWords.Count == 0 || MessageSearch.Matches(_searchWords, e.Message, e.Favorite?.Label ?? "", e.Others);
+    }
+
     // Favorites go to the lower pane, everything else to the upper one.
     // Line breaks inside a page are shown as " | " so a page stays on one line of the list.
     private static string DisplayText(string text)
@@ -1499,11 +1738,15 @@ public sealed partial class MainForm : Form
         return text.Replace("<CR><LF>", "<LF>").Replace("<LF>", " | ").Replace("<CR>", " | ");
     }
 
-    private void AddRow(Entry e)
+    // PagerView-POCSAG: a row is made first and then added (AddRow) or added with all the others (RebuildGrid).
+    private DataGridViewRow MakeRow(DataGridView grid, Entry e)
     {
         PagerMessage m = e.Message;
-        DataGridView grid = e.InFavPane ? _favGrid : _grid;
         string text = DisplayText(m.Text);
+        if (_wrapMessages.Checked && text.Length > MaxWrappedChars)
+        {
+            text = text.Substring(0, MaxWrappedChars) + " ... (double-click to read the whole page)";
+        }
         if (m.HasErrors)
         {
             text += "  [damaged]";
@@ -1513,24 +1756,31 @@ public sealed partial class MainForm : Form
             text = $"[hidden: {e.Hidden}]  {text}";
         }
         object[] cells = { m.Time.ToString("yyyy-MM-dd HH:mm:ss"), FreqCell(m.FrequencyHz), e.CapcodeCell, TypeName(m.Type), e.Favorite?.Label ?? "", text };
-        int i;
-        if (_newestFirst.Checked)
-        {
-            grid.Rows.Insert(0, cells);
-            i = 0;
-        }
-        else
-        {
-            i = grid.Rows.Add(cells);
-        }
-        DataGridViewRow row = grid.Rows[i];
+        var row = (DataGridViewRow)grid.RowTemplate.Clone();
+        row.CreateCells(grid, cells);
         row.Tag = m;
-        FitColumn(grid, ColFreq, (string)cells[ColFreq]);
-        FitColumn(grid, ColCapcode, (string)cells[ColCapcode]);
+        if (e.Others.Count > 0)
+        {
+            row.Cells[ColCapcode].ToolTipText = string.Join("\n", new[] { m.CapcodeText }.Concat(e.Others));
+        }
+        StyleRow(row, e);
+        return row;
+    }
+
+    // Colours and fonts of a row. Called again (restyle) when a grouped page raises the row's alert level.
+    private void StyleRow(DataGridViewRow row, Entry e, bool restyle = false)
+    {
+        PagerMessage m = e.Message;
+        if (restyle)
+        {
+            row.DefaultCellStyle.ForeColor = Color.Empty;
+            row.DefaultCellStyle.BackColor = Color.Empty;
+        }
+        FontStyle fontStyle = FontStyle.Regular;
         if (e.Hidden != null)
         {
             row.DefaultCellStyle.ForeColor = _theme.DimText;
-            row.DefaultCellStyle.Font = new Font("Consolas", 9.5f, FontStyle.Italic);
+            fontStyle = FontStyle.Italic;
         }
         else if (m.HasErrors)
         {
@@ -1553,6 +1803,74 @@ public sealed partial class MainForm : Form
                 row.DefaultCellStyle.ForeColor = c;
             }
         }
+        // PagerView-POCSAG: what the alert level does to the row: bold text, a text colour, a highlight.
+        if (e.AlertLevel > 0)
+        {
+            AlertLevelSettings s = LevelSettings(Math.Min(e.AlertLevel, AlertLevelCount));
+            Color highlight = DisplayColors.Parse(s.Highlight);
+            Color text = DisplayColors.Parse(s.TextColor);
+            if (!highlight.IsEmpty)
+            {
+                row.DefaultCellStyle.BackColor = highlight;
+                row.DefaultCellStyle.ForeColor = text.IsEmpty ? Theme.TextOn(highlight) : text;
+            }
+            else if (!text.IsEmpty)
+            {
+                row.DefaultCellStyle.ForeColor = _theme.OnList(text);
+            }
+            if (s.Bold)
+            {
+                fontStyle |= FontStyle.Bold;
+            }
+        }
+        // Bold and italic are set per cell: a row font would replace the monospaced font of the number columns.
+        for (int i = 0; i < row.Cells.Count; i++)
+        {
+            DataGridViewCell cell = row.Cells[i];
+            if (fontStyle != FontStyle.Regular)
+            {
+                cell.Style.Font = IsMonoColumn(i) ? UiFonts.Mono(ListMonoSize, fontStyle) : UiFonts.Sans(ListSansSize, fontStyle);
+            }
+            else if (cell.HasStyle)
+            {
+                cell.Style.Font = null;
+            }
+        }
+    }
+
+    // PagerView-POCSAG: shows a row's new alert colours, or adds the row when the alert makes it shown.
+    private void RestyleRow(Entry e)
+    {
+        DataGridView grid = e.InFavPane ? _favGrid : _grid;
+        foreach (DataGridViewRow row in grid.Rows)
+        {
+            if (ReferenceEquals(row.Tag, e.Message))
+            {
+                StyleRow(row, e, restyle: true);
+                return;
+            }
+        }
+        if (Passes(e) && MatchesSearch(e))
+        {
+            RebuildGrid();
+        }
+    }
+
+    private void AddRow(Entry e)
+    {
+        PagerMessage m = e.Message;
+        DataGridView grid = e.InFavPane ? _favGrid : _grid;
+        DataGridViewRow row = MakeRow(grid, e);
+        if (_newestFirst.Checked)
+        {
+            grid.Rows.Insert(0, row);
+        }
+        else
+        {
+            grid.Rows.Add(row);
+        }
+        FitColumn(grid, ColFreq, FreqCell(m.FrequencyHz));
+        FitColumn(grid, ColCapcode, e.CapcodeCell);
         if (e.InFavPane)
         {
             _favoriteCount++;
@@ -1631,14 +1949,40 @@ public sealed partial class MainForm : Form
         _favoriteCount = 0;
         _theme.ApplyGrid(_grid);
         _theme.ApplyGrid(_favGrid);
+        // PagerView-POCSAG: the rows are made first and added in one go, with row sizing off meanwhile. Much
+        // faster for long lists, which the search box rebuilds as you type.
+        var rows = new List<DataGridViewRow>();
+        var favRows = new List<DataGridViewRow>();
+        string[] longest = { "", "", "", "" }; // frequency and capcode texts, upper and lower list
         int start = Math.Max(0, _all.Count - MaxRows);
         for (int i = start; i < _all.Count; i++)
         {
-            if (Passes(_all[i]))
+            Entry e = _all[i];
+            if (!Passes(e) || !MatchesSearch(e))
             {
-                AddRow(_all[i]);
+                continue;
             }
+            int k = e.InFavPane ? 2 : 0;
+            (e.InFavPane ? favRows : rows).Add(MakeRow(e.InFavPane ? _favGrid : _grid, e));
+            string freq = FreqCell(e.Message.FrequencyHz);
+            longest[k] = freq.Length > longest[k].Length ? freq : longest[k];
+            longest[k + 1] = e.CapcodeCell.Length > longest[k + 1].Length ? e.CapcodeCell : longest[k + 1];
         }
+        foreach ((DataGridView grid, List<DataGridViewRow> list, int k) in new[] { (_grid, rows, 0), (_favGrid, favRows, 2) })
+        {
+            if (_newestFirst.Checked)
+            {
+                list.Reverse();
+            }
+            DataGridViewAutoSizeRowsMode mode = grid.AutoSizeRowsMode;
+            grid.AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.None;
+            grid.Rows.AddRange(list.ToArray());
+            grid.AutoSizeRowsMode = mode;
+            FitColumn(grid, ColFreq, longest[k]);
+            FitColumn(grid, ColCapcode, longest[k + 1]);
+        }
+        _shownCount = rows.Count;
+        _favoriteCount = favRows.Count;
         _grid.ResumeLayout();
         _favGrid.ResumeLayout();
         if (_autoScroll.Checked)

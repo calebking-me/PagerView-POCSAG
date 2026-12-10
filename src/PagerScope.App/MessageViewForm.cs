@@ -9,7 +9,8 @@ public sealed class MessageViewForm : Form
 {
     private static readonly Regex UrlPattern = new(@"(https?://|www\.)[^\s<>""|]+", RegexOptions.IgnoreCase);
 
-    public MessageViewForm(PagerMessage m, string? label, Theme theme, IReadOnlyList<string>? others = null)
+    // PagerView-POCSAG: alert = the alert the page set off (e.g. "3 Urgent, keyword \"FIRE\""), shown in the header.
+    public MessageViewForm(PagerMessage m, string? label, Theme theme, IReadOnlyList<string>? others = null, string? alert = null)
     {
         Text = "Page from " + m.CapcodeText;
         Icon = Branding.AppIcon;
@@ -18,6 +19,7 @@ public sealed class MessageViewForm : Form
         MinimumSize = new Size(360, 220);
         BackColor = theme.Back;
         ForeColor = theme.Text;
+        Font = Theme.UiFont; // PagerView-POCSAG: bundled font
         KeyPreview = true;
         KeyDown += (_, e) => { if (e.KeyCode == Keys.Escape) Close(); };
 
@@ -28,7 +30,13 @@ public sealed class MessageViewForm : Form
         {
             header += $"\nAlso sent to {others.Count} more: " + string.Join(", ", others);
         }
-        var top = new Label { Text = header, Dock = DockStyle.Top, Height = others != null && others.Count > 0 ? 46 : 26, Padding = new Padding(8, 6, 8, 0), ForeColor = theme.DimText, UseMnemonic = false };
+        if (!string.IsNullOrEmpty(alert))
+        {
+            header += "\nAlert: " + alert;
+        }
+        // PagerView-POCSAG: as tall as the header lines need at the current text size (was 26 or 46 pixels).
+        int headerLines = header.Split('\n').Length;
+        var top = new Label { Text = header, Dock = DockStyle.Top, Height = headerLines * (Font.Height + 2) + 10, Padding = new Padding(8, 6, 8, 0), ForeColor = theme.DimText, UseMnemonic = false };
 
         string body = m.Text.Replace("<CR><LF>", "\n").Replace("<LF>", "\n").Replace("<CR>", "\n").Trim('\n');
         var box = new RichTextBox
@@ -38,13 +46,18 @@ public sealed class MessageViewForm : Form
             WordWrap = true,
             DetectUrls = true,
             BorderStyle = BorderStyle.None,
-            Font = new Font("Consolas", 11f),
+            Font = UiFonts.Sans(12f), // PagerView-POCSAG: bundled font (was Consolas 11)
             BackColor = theme.GridBack,
             ForeColor = theme.Text,
             Text = body,
             ScrollBars = RichTextBoxScrollBars.Vertical,
         };
         box.LinkClicked += (_, e) => OpenLink(e.LinkText);
+        // PagerView-POCSAG: colour the text itself too; some RichEdit versions give text set after ForeColor the
+        // default black, which cannot be read on the dark theme.
+        box.SelectAll();
+        box.SelectionColor = theme.Text;
+        box.Select(0, 0);
         var bodyPanel = new Panel { Dock = DockStyle.Fill, Padding = new Padding(8), BackColor = theme.GridBack };
         bodyPanel.Controls.Add(box);
 

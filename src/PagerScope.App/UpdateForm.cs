@@ -25,6 +25,7 @@ public sealed class UpdateForm : Form
         StartPosition = FormStartPosition.CenterParent;
         Size = new Size(560, 400);
         MinimumSize = new Size(420, 260);
+        Font = Theme.UiFont; // PagerView-POCSAG: bundled font
         BackColor = theme.Back;
         ForeColor = theme.Text;
         MaximizeBox = false;

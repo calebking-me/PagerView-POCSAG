@@ -29,6 +29,7 @@ internal static class Program
         Application.SetCompatibleTextRenderingDefault(false);
         Application.ThreadException += (_, e) => LogCrash(e.Exception);
         AppDomain.CurrentDomain.UnhandledException += (_, e) => LogCrash(e.ExceptionObject as Exception);
+        UiFonts.Load(); // PagerView-POCSAG: the bundled fonts, before any window is made
 
         // Show the splash straight away, then build the main window behind it.
         var splash = new SplashForm();

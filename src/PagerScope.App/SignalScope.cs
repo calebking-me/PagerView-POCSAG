@@ -30,6 +30,9 @@ public sealed class SignalScope : Control
         }
     }
 
+    // PagerView-POCSAG: the waveform colour chosen in View > Spectrum and waterfall colours (Color.Empty = the theme's own).
+    public Color TraceColor { get; set; } = Color.Empty;
+
     public int SampleRate
     {
         get => _sampleRate;
@@ -61,9 +64,9 @@ public sealed class SignalScope : Control
     protected override void OnPaint(PaintEventArgs e)
     {
         Graphics g = e.Graphics;
-        Color back = _theme.IsDark ? Color.FromArgb(12, 12, 12) : Color.FromArgb(250, 250, 250);
-        Color trace = _theme.IsDark ? Color.FromArgb(80, 230, 110) : Color.FromArgb(0, 140, 60);
-        Color grid = _theme.IsDark ? Color.FromArgb(40, 40, 40) : Color.FromArgb(225, 225, 225);
+        Color back = _theme.ChartBack;
+        Color trace = !TraceColor.IsEmpty ? TraceColor : _theme.IsDark ? Color.FromArgb(80, 230, 110) : Color.FromArgb(0, 140, 60);
+        Color grid = _theme.ChartGrid;
         g.Clear(back);
 
         int scopeWidth = Math.Max(10, Width - HistogramWidth - 1);

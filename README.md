@@ -14,6 +14,11 @@ a single, modern program for watching pager traffic, with the favorites and igno
 > **This fork (PagerView-POCSAG) also decodes POCSAG**: 512, 1200 and 2400 bps, numeric, alphanumeric and
 > tone-only pages, on the same channels and with the same favorites and ignore rules as FLEX. No setting is needed.
 > See [docs/POCSAG.md](docs/POCSAG.md) for how it works, what changed, and how it was tested.
+>
+> **New in 0.10.0**: keyword and capcode **alerts** with up to five levels (bold or coloured rows, sounds, MP3 or WAV
+> files, taskbar flash and a pop-up), a search box, long pages shown in full, a CSV log and export, a choice of
+> spectrum and waterfall colours, and a calmer look with bundled fonts.
+> See [docs/UI-AND-ALERTS.md](docs/UI-AND-ALERTS.md).
 
 ![PagerView decoding several FLEX channels](docs/screenshot-1.png)
 

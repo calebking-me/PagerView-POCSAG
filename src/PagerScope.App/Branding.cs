@@ -3,7 +3,7 @@ namespace PagerScope.App;
 /// <summary>Logo, icon and the start-up splash screen.</summary>
 internal static class Branding
 {
-    public const string Version = "0.9.1";
+    public const string Version = "0.10.0";
 
     private static Icon? _icon;
 
@@ -40,7 +40,7 @@ internal sealed class SplashForm : Form
         ShowInTaskbar = true;
         TopMost = true;
         Size = new Size(520, 260);
-        BackColor = Color.FromArgb(12, 20, 18);
+        BackColor = Color.FromArgb(28, 30, 33); // PagerView-POCSAG: the dark theme's background (was dark green)
         DoubleBuffered = true;
         Text = "PagerView";
         Icon = Branding.AppIcon;
@@ -58,20 +58,18 @@ internal sealed class SplashForm : Form
         var g = e.Graphics;
         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
         g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
-        using (var border = new Pen(Color.FromArgb(60, 200, 140), 2))
+        // PagerView-POCSAG: the bundled fonts and the dark theme's colours, to match the main window.
+        using (var border = new Pen(Color.FromArgb(56, 60, 66)))
         {
-            g.DrawRectangle(border, 1, 1, Width - 3, Height - 3);
+            g.DrawRectangle(border, 0, 0, Width - 1, Height - 1);
         }
-        if (_logo != null) g.DrawImage(_logo, 24, 30, 200, 200);
-        using var title = new Font("Segoe UI", 30f, FontStyle.Bold);
-        using var sub = new Font("Segoe UI", 11f);
-        using var small = new Font("Consolas", 9.5f);
-        using var green = new SolidBrush(Color.FromArgb(190, 255, 220));
-        using var dim = new SolidBrush(Color.FromArgb(90, 170, 130));
-        g.DrawString("PagerView", title, green, 240, 60);
-        g.DrawString("FLEX and POCSAG pager decoder", sub, dim, 246, 115);
-        g.DrawString("v" + Branding.Version, sub, dim, 246, 140);
-        g.DrawString(_status, small, dim, 246, 200);
+        if (_logo != null) g.DrawImage(_logo, 28, 40, 180, 180);
+        using var text = new SolidBrush(Color.FromArgb(230, 229, 225));
+        using var dim = new SolidBrush(Color.FromArgb(151, 155, 162));
+        g.DrawString("PagerView", UiFonts.Sans(30f, FontStyle.Bold), text, 232, 60);
+        g.DrawString("FLEX and POCSAG pager decoder", UiFonts.Sans(11f), dim, 238, 116);
+        g.DrawString("Version " + Branding.Version, UiFonts.Mono(9.5f), dim, 238, 142);
+        g.DrawString(_status, UiFonts.Mono(9f), dim, 238, 204);
     }
 
     protected override void Dispose(bool disposing)

@@ -9,7 +9,8 @@ public sealed class FrequencyDisplay : Control
     private int _hover = -1;
     private string _typed = "";
     private Theme _theme = Theme.Dark;
-    private readonly Font _font = new("Consolas", 21f, FontStyle.Bold);
+    // PagerView-POCSAG: the mono font from UiFonts (shared, so it is not disposed here).
+    private readonly Font _font = UiFonts.Mono(20f, FontStyle.Bold);
 
     public FrequencyDisplay()
     {
@@ -93,9 +94,9 @@ public sealed class FrequencyDisplay : Control
     protected override void OnPaint(PaintEventArgs e)
     {
         Graphics g = e.Graphics;
-        Color back = _theme.IsDark ? Color.FromArgb(10, 10, 12) : Color.FromArgb(250, 250, 250);
-        Color fore = _typed.Length > 0 ? Color.FromArgb(255, 190, 60) : _theme.IsDark ? Color.FromArgb(230, 230, 230) : Color.FromArgb(20, 20, 20);
-        Color dim = _theme.IsDark ? Color.FromArgb(120, 120, 120) : Color.FromArgb(150, 150, 150);
+        Color back = _theme.InputBack;
+        Color fore = _typed.Length > 0 ? _theme.Warn : _theme.Text;
+        Color dim = _theme.DimText;
         g.Clear(back);
         int pos = 6;
         int y = (Height - _font.Height) / 2;
@@ -106,8 +107,8 @@ public sealed class FrequencyDisplay : Control
             if (digit == _hover && digit >= 0)
             {
                 // SDR#-style: the half under the mouse lights up; click the top half to go up, the bottom half to go down.
-                using var hl = new SolidBrush(_theme.IsDark ? Color.FromArgb(50, 70, 110) : Color.FromArgb(205, 225, 250));
-                using var hl2 = new SolidBrush(_theme.IsDark ? Color.FromArgb(70, 110, 170) : Color.FromArgb(170, 200, 240));
+                using var hl = new SolidBrush(Color.FromArgb(_theme.IsDark ? 50 : 40, _theme.Accent));
+                using var hl2 = new SolidBrush(Color.FromArgb(_theme.IsDark ? 110 : 90, _theme.Accent));
                 int half = (Height - 6) / 2;
                 g.FillRectangle(hl, pos, 3, w, Height - 6);
                 g.FillRectangle(hl2, pos, _hoverTop ? 3 : 3 + half, w, half);
@@ -122,7 +123,7 @@ public sealed class FrequencyDisplay : Control
             TextRenderer.DrawText(g, s, _font, new Rectangle(pos, y, w, _font.Height), leading ? dim : col, TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPadding);
             pos += w;
         }
-        using var border = new Pen(Focused ? Color.FromArgb(0, 122, 204) : _theme.Border);
+        using var border = new Pen(Focused ? _theme.Accent : _theme.Border);
         g.DrawRectangle(border, 0, 0, Width - 1, Height - 1);
     }
 
@@ -292,7 +293,6 @@ public sealed class FrequencyDisplay : Control
     {
         if (disposing)
         {
-            _font.Dispose();
             _settle.Dispose();
         }
         base.Dispose(disposing);

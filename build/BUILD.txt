@@ -6,5 +6,6 @@ Ship as a self-contained FOLDER (not single-file): a 180 MB single exe froze Exp
    dotnet run --project build/iconpatch -- /tmp/apphost.exe src/PagerScope.App/obj/Release/net8.0-windows/win-x64/PagerView.dll
 3. dotnet publish src/PagerScope.App -c Release -r win-x64 --self-contained true -p:PublishReadyToRun=true \
      -p:DebugType=none -p:AppHostSourcePath=/tmp/apphost.exe -o out
-   Zip the out folder as PagerView\ with README.txt.
+   Zip the out folder as PagerView\ with README.txt. Keep the licenses\ folder: the bundled fonts' licences
+   (Atkinson Hyperlegible, Go Mono) must ship with them. The project file puts it in out\ by itself.
 The logo is drawn by src/PagerScope.App/assets/make-logo.py (Python + Pillow).
