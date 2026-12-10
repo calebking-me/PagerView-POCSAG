@@ -66,8 +66,84 @@ public static class SelfTest
         failures += SamePageChecks();
         failures += MeterChecks();
         failures += SoftChecks();
+        failures += AlertChecks();
         Console.WriteLine(failures == 0 ? "ALL PASS" : $"{failures} FAILED");
         return failures == 0 ? 0 : 1;
+    }
+
+    // PagerView-POCSAG: keyword and capcode alerts, the CSV log and the search box (see docs/UI-AND-ALERTS.md).
+    public static int AlertChecks()
+    {
+        var page = new PagerMessage { Capcode = 1234567, Text = "MEDIC 12 RESPOND<LF>CHEST  PAIN, 45 YO MALE. CPRS UNIT #100" };
+        var checks = new (string Name, bool Got, bool Want)[]
+        {
+            ("keyword, any case", AlertRule.TextMatches("chest pain", page.Text, false, false), true),
+            ("phrase across a line break and double space", AlertRule.TextMatches("RESPOND CHEST PAIN", page.Text, false, false), true),
+            ("match case: different case", AlertRule.TextMatches("Medic", page.Text, true, false), false),
+            ("match case: same case", AlertRule.TextMatches("MEDIC", page.Text, true, false), true),
+            ("whole word: part of a longer word", AlertRule.TextMatches("CPR", page.Text, false, true), false),
+            ("whole word: not whole word, part matches", AlertRule.TextMatches("CPR", page.Text, false, false), true),
+            ("whole word: real word", AlertRule.TextMatches("unit", page.Text, false, true), true),
+            ("whole word: keyword starting with #", AlertRule.TextMatches("#100", page.Text, false, true), true),
+            ("whole word: number inside a number", AlertRule.TextMatches("10", page.Text, false, true), false),
+            ("whole word: later copy is whole", AlertRule.TextMatches("AB", "ABC AB", false, true), true),
+            ("empty keyword never matches", AlertRule.TextMatches("  ", page.Text, false, false), false),
+            ("capcode list", AlertRule.CapcodeListMatches("1000000, 1234567", 1234567), true),
+            ("capcode list with wildcard", AlertRule.CapcodeListMatches("7654321 123????", 1234567), true),
+            ("capcode list, none match", AlertRule.CapcodeListMatches("1234568;1234569", 1234567), false),
+            ("capcode list check: digits and ?", AlertRule.IsValidCapcodeList("1234567, 12?????"), true),
+            ("capcode list check: letters refused", AlertRule.IsValidCapcodeList("12345a7"), false),
+            ("search: all words, any order, any case", MessageSearch.Matches(MessageSearch.Words("pain medic"), page, ""), true),
+            ("search: quoted phrase in order", MessageSearch.Matches(MessageSearch.Words("\"chest pain\""), page, ""), true),
+            ("search: quoted phrase out of order", MessageSearch.Matches(MessageSearch.Words("\"pain chest\""), page, ""), false),
+            ("search: capcode", MessageSearch.Matches(MessageSearch.Words("234567"), page, ""), true),
+            ("search: grouped capcode", MessageSearch.Matches(MessageSearch.Words("7777777"), page, "", new[] { "7777777" }), true),
+            ("search: label", MessageSearch.Matches(MessageSearch.Words("station"), page, "Station 4"), true),
+            ("search: missing word", MessageSearch.Matches(MessageSearch.Words("medic fire"), page, ""), false),
+            ("search: empty query shows everything", MessageSearch.Matches(MessageSearch.Words("   "), page, ""), true),
+            ("csv: plain field", Csv.Quote("ENGINE 7") == "ENGINE 7", true),
+            ("csv: comma and quotes", Csv.Quote("Say \"hi\", then go") == "\"Say \"\"hi\"\", then go\"", true),
+            ("csv: formula is neutralised", Csv.Text("=HYPERLINK(\"x\")") == "'=HYPERLINK(\"x\")" && Csv.Text("+1 555") == "'+1 555" && Csv.Text("@SUM(A1)") == "'@SUM(A1)", true),
+            ("csv: normal text untouched", Csv.Text("CALL 555-1234") == "CALL 555-1234", true),
+            ("csv: line breaks kept on one line", Csv.OneLine("A<CR><LF>B<LF>C") == "A | B | C", true),
+        };
+        int failures = 0;
+        foreach (var c in checks)
+        {
+            bool pass = c.Got == c.Want;
+            failures += pass ? 0 : 1;
+            Console.WriteLine($"{(pass ? "PASS" : "FAIL")} alerts: {c.Name}");
+        }
+
+        // Highest level wins (order does not matter), levels above the number switched on count as the top one,
+        // and switched-off or empty rules never fire.
+        var rules = new List<AlertRule>
+        {
+            new() { Kind = AlertMatchKind.Text, Pattern = "medic", Level = 1 },
+            new() { Kind = AlertMatchKind.Capcode, Pattern = "1234567", Level = 5, Label = "Station 4" },
+            new() { Kind = AlertMatchKind.Text, Pattern = "chest pain", Level = 2 },
+            new() { Kind = AlertMatchKind.Text, Pattern = "MALE", Level = 4, Enabled = false },
+            new() { Kind = AlertMatchKind.Text, Pattern = "", Level = 3 },
+        };
+        AlertRule? best = AlertRules.Evaluate(rules, page, maxLevel: 3);
+        bool bestOk = best == rules[1] && AlertRules.EffectiveLevel(best, 3) == 3
+            && rules[0].Hits == 1 && rules[2].Hits == 1 && rules[3].Hits == 0 && rules[4].Hits == 0;
+        Console.WriteLine($"{(bestOk ? "PASS" : "FAIL")} alerts: highest level wins and is capped at the levels in use");
+        AlertRule? none = AlertRules.Evaluate(rules, new PagerMessage { Capcode = 42, Text = "Nothing to see" }, 3);
+        Console.WriteLine($"{(none == null ? "PASS" : "FAIL")} alerts: no rule, no alert");
+        bool describe = rules[1].Describe() == "Station 4 (capcode 1234567)" && rules[2].Describe() == "keyword \"chest pain\"";
+        Console.WriteLine($"{(describe ? "PASS" : "FAIL")} alerts: rule description");
+
+        var csvPage = new PagerMessage { Time = new DateTime(2026, 12, 10, 7, 5, 9), Protocol = "POCSAG 1200", Capcode = 1234567, Type = PageType.Alpha, Text = "-Call me, \"now\"<LF>ok", FrequencyHz = 152_007_500, HasErrors = true };
+        string line = Csv.PageLine(csvPage, "Hospital", "", "3 Urgent", new[] { "0000123", "0000456" });
+        bool csvOk = line == "2026-12-10,07:05:09,152.0075,Hospital,POCSAG 1200,1234567,Alpha,,3 Urgent,yes,\"'-Call me, \"\"now\"\" | ok\",0000123 0000456"
+            && Csv.HeaderLine.Split(',').Length == line.Split(',').Length - 1;
+        Console.WriteLine($"{(csvOk ? "PASS" : "FAIL")} alerts: CSV line for a page");
+        if (!csvOk)
+        {
+            Console.WriteLine("     got " + line);
+        }
+        return failures + (bestOk ? 0 : 1) + (none == null ? 0 : 1) + (describe ? 0 : 1) + (csvOk ? 0 : 1);
     }
 
     // FLEX sent as FM over the air and received as 8-bit IQ (as from an RTL-SDR), through RadioEngine.

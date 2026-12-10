@@ -26,16 +26,17 @@ public sealed partial class MainForm
     private readonly CheckBox _showRadio = new() { Text = "Radio panel (waterfall)" };
     private readonly CheckBox _showFrequency = new() { Text = "Show frequency column" };
     private readonly CheckBox _showFreqName = new() { Text = "Show frequency name instead of MHz" };
-    private readonly TrackBar _gainBar = new() { Width = 84, Minimum = 0, Maximum = 28, TickStyle = TickStyle.None, AutoSize = false, Height = 22, Margin = new Padding(0, 2, 0, 0) };
+    // PagerView-POCSAG: flat sliders in the theme colours (were Windows TrackBars, which stay light grey).
+    private readonly FlatSlider _gainBar = new() { Minimum = 0, Maximum = 28 };
     private readonly Label _gainText = new() { AutoSize = true, Text = "Auto", Padding = new Padding(0, 5, 0, 0), MinimumSize = new Size(40, 0) };
     private readonly LevelMeter _adc = new() { Width = 170, Height = 14, Margin = new Padding(3, 2, 3, 2), Caption = "ADC" };
     private readonly CheckBox _autoGain = new() { Text = "Auto gain", AutoSize = true, Padding = new Padding(0, 2, 0, 0), Margin = new Padding(3, 1, 0, 1) };
     private readonly CheckBox _biasTee = new() { Text = "Bias-T power (for LNAs / active antennas)", AutoSize = true, Padding = new Padding(0, 2, 0, 0), Margin = new Padding(4, 1, 0, 1) };
     private readonly NumericUpDown _ppm = new() { Width = 44, Minimum = -200, Maximum = 200, Margin = new Padding(2, 2, 2, 2) };
-    private readonly TrackBar _floorBar = new() { Width = 120, Minimum = -140, Maximum = -20, TickStyle = TickStyle.None, AutoSize = false, Height = 22, Margin = new Padding(0, 2, 0, 0) };
-    private readonly TrackBar _rangeBar = new() { Width = 120, Minimum = 10, Maximum = 100, TickStyle = TickStyle.None, AutoSize = false, Height = 22, Margin = new Padding(0, 2, 0, 0) };
+    private readonly FlatSlider _floorBar = new() { Minimum = -140, Maximum = -20 };
+    private readonly FlatSlider _rangeBar = new() { Minimum = 10, Maximum = 100 };
     private readonly ToolStripStatusLabel _radioInfo = new() { TextAlign = ContentAlignment.MiddleRight };
-    private readonly TrackBar _zoomBar = new() { Minimum = 0, Maximum = 100, TickStyle = TickStyle.None };
+    private readonly FlatSlider _zoomBar = new() { Minimum = 0, Maximum = 100 };
     private readonly Label _zoomText = new() { AutoSize = true };
     private bool _syncingZoom;
     private int[] _gains = Array.Empty<int>();
@@ -56,7 +57,7 @@ public sealed partial class MainForm
             ColumnCount = 4,
             RowCount = 4,
             Padding = new Padding(2, 2, 4, 2),
-            Font = new Font("Segoe UI", 7.5f)
+            Font = UiFonts.Sans(8.5f) // PagerView-POCSAG (was Segoe UI 7.5)
         };
         for (int i = 0; i < 4; i++)
         {
@@ -67,7 +68,7 @@ public sealed partial class MainForm
         sliders.RowStyles.Add(new RowStyle(SizeType.Absolute, 18));
         sliders.RowStyles.Add(new RowStyle(SizeType.Absolute, 29));
         var tips = new ToolTip();
-        (string name, TrackBar bar, string tip)[] cols =
+        (string name, FlatSlider bar, string tip)[] cols =
         {
             ("Gain", _gainBar, "RF gain. Click the value below to switch Auto gain on or off."),
             ("Zoom", _zoomBar, "Zoom the spectrum and waterfall around the tuned frequency."),
@@ -77,9 +78,8 @@ public sealed partial class MainForm
         for (int i = 0; i < cols.Length; i++)
         {
             var title = new Label { Text = cols[i].name, AutoSize = false, Dock = DockStyle.Fill, Height = 16, TextAlign = ContentAlignment.MiddleCenter, AutoEllipsis = false, Margin = new Padding(0, 0, 0, 1) };
-            TrackBar bar = cols[i].bar;
+            FlatSlider bar = cols[i].bar;
             bar.Orientation = Orientation.Vertical;
-            bar.AutoSize = false;
             bar.Width = 28;
             bar.Dock = DockStyle.Fill;
             bar.Margin = new Padding(4, 0, 4, 0);
@@ -99,6 +99,8 @@ public sealed partial class MainForm
         tips.SetToolTip(_gainText, "Click to switch Auto gain on or off");
         sliders.Controls.Add(_gainText, 0, 2);
         sliders.SetColumnSpan(_gainText, 1);
+        _gainText.Font = UiFonts.Mono(8.5f); // PagerView-POCSAG: numbers in the monospaced font
+        _zoomText.Font = UiFonts.Mono(8.5f);
         _zoomText.AutoSize = false;
         _zoomText.Dock = DockStyle.Fill;
         _zoomText.TextAlign = ContentAlignment.MiddleCenter;
@@ -331,7 +333,7 @@ public sealed partial class MainForm
     private ToolStripMenuItem BuildRadioMenu()
     {
         var radio = new ToolStripMenuItem("&Radio");
-        radio.DropDownItems.Add(new ToolStripMenuItem("Channels to decode...", null, (_, _) => PickChannels(), Keys.Control | Keys.K) { Font = new Font(SystemFonts.MenuFont ?? Font, FontStyle.Bold) });
+        radio.DropDownItems.Add(new ToolStripMenuItem("Channels to decode...", null, (_, _) => PickChannels(), Keys.Control | Keys.K) { Font = UiFonts.Sans(9.5f, FontStyle.Bold) });
         var autoStart = new ToolStripMenuItem("Start decoding when PagerView opens")
         {
             CheckOnClick = true,

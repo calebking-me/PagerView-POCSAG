@@ -36,7 +36,7 @@ public sealed class WaterfallControl : Control
     private const int HistoryRows = 160;
     private readonly List<float[]> _history = new();
     private Bitmap? _fall;
-    private readonly int[] _palette = BuildPalette();
+    private int[] _palette = DisplayColors.BuildPalette(DisplayColors.Palettes[0].Stops);
     private double _viewLowHz = -1.2e6;
     private double _viewHighHz = 1.2e6;
     private Point _dragStart;
@@ -78,6 +78,20 @@ public sealed class WaterfallControl : Control
     public float RangeDb { get; set; } = 50;
 
     public IReadOnlyList<Marker> Markers { get; set; } = Array.Empty<Marker>();
+
+    // PagerView-POCSAG: colours chosen in View > Spectrum and waterfall colours. Color.Empty means the theme's own colour.
+    public Color SpectrumLineColor { get; set; } = Color.Empty;
+
+    public Color SpectrumBackColor { get; set; } = Color.Empty;
+
+    public bool SpectrumFill { get; set; }
+
+    // The waterfall colour scale (see DisplayColors); redraws the history in the new colours.
+    public void SetPalette((float T, Color C)[] stops)
+    {
+        _palette = DisplayColors.BuildPalette(stops);
+        RedrawAll();
+    }
 
     // Snap for new channels: FLEX channels sit on a 12.5 kHz grid.
     public double ChannelStepHz { get; set; } = 12_500;
@@ -250,30 +264,6 @@ public sealed class WaterfallControl : Control
         return _palette[i];
     }
 
-    // Black, deep blue, cyan, yellow, red, white: the usual SDR waterfall look.
-    private static int[] BuildPalette()
-    {
-        (float T, Color C)[] stops =
-        {
-            (0f, Color.FromArgb(0, 0, 0)), (0.2f, Color.FromArgb(0, 0, 120)), (0.45f, Color.FromArgb(0, 170, 220)),
-            (0.65f, Color.FromArgb(240, 230, 0)), (0.85f, Color.FromArgb(240, 40, 0)), (1f, Color.FromArgb(255, 255, 255))
-        };
-        var p = new int[256];
-        for (int i = 0; i < 256; i++)
-        {
-            float t = i / 255f;
-            int k = 0;
-            while (k < stops.Length - 2 && t > stops[k + 1].T)
-            {
-                k++;
-            }
-            float u = (t - stops[k].T) / (stops[k + 1].T - stops[k].T);
-            Color a = stops[k].C, b = stops[k + 1].C;
-            p[i] = Color.FromArgb((int)(a.R + (b.R - a.R) * u), (int)(a.G + (b.G - a.G) * u), (int)(a.B + (b.B - a.B) * u)).ToArgb();
-        }
-        return p;
-    }
-
     private double OffsetAt(int x) => _viewLowHz + (_viewHighHz - _viewLowHz) * x / Math.Max(1, Width);
 
     private float XOf(double frequencyHz) => (float)((frequencyHz - CenterHz - _viewLowHz) / (_viewHighHz - _viewLowHz) * Width);
@@ -281,15 +271,15 @@ public sealed class WaterfallControl : Control
     protected override void OnPaint(PaintEventArgs e)
     {
         Graphics g = e.Graphics;
-        Color back = _theme.IsDark ? Color.FromArgb(14, 14, 16) : Color.FromArgb(245, 245, 245);
+        Color back = SpectrumBackColor.IsEmpty ? _theme.ChartBack : SpectrumBackColor;
         g.Clear(back);
         int w = Width;
 
         // dB grid (every 10 dB) when the spectrum has room for it.
         if (ShowSpectrum && SpectrumHeight > 60)
         {
-            using var gridPen = new Pen(_theme.IsDark ? Color.FromArgb(38, 38, 42) : Color.FromArgb(225, 225, 225));
-            using var gridFont = new Font("Segoe UI", 7f);
+            using var gridPen = new Pen(_theme.ChartGrid);
+            Font gridFont = UiFonts.Mono(7.5f);
             for (int db = (int)Math.Ceiling(FloorDb / 10) * 10; db <= FloorDb + RangeDb; db += 10)
             {
                 float y = SpectrumHeight - 2 - (db - FloorDb) / Math.Max(1, RangeDb) * (SpectrumHeight - 4);
@@ -308,7 +298,18 @@ public sealed class WaterfallControl : Control
                 float t = (line[x] - FloorDb) / Math.Max(1, RangeDb);
                 pts[x] = new PointF(x, SpectrumHeight - 2 - Math.Clamp(t, 0, 1) * (SpectrumHeight - 4));
             }
-            using var pen = new Pen(_theme.IsDark ? Color.FromArgb(120, 200, 255) : Color.FromArgb(0, 90, 170));
+            Color lineColour = !SpectrumLineColor.IsEmpty ? SpectrumLineColor : _theme.IsDark ? Color.FromArgb(120, 200, 255) : Color.FromArgb(0, 90, 170);
+            if (SpectrumFill)
+            {
+                // A soft fill under the line (PagerView-POCSAG).
+                var area = new PointF[w + 2];
+                Array.Copy(pts, area, w);
+                area[w] = new PointF(w - 1, SpectrumHeight);
+                area[w + 1] = new PointF(0, SpectrumHeight);
+                using var fill = new SolidBrush(Color.FromArgb(_theme.IsDark ? 46 : 40, lineColour));
+                g.FillPolygon(fill, area);
+            }
+            using var pen = new Pen(lineColour);
             g.DrawLines(pen, pts);
         }
 
@@ -316,13 +317,13 @@ public sealed class WaterfallControl : Control
         double span = _viewHighHz - _viewLowHz;
         if (AxisHeight > 0)
         {
-        using (var axisBrush = new SolidBrush(_theme.IsDark ? Color.FromArgb(28, 28, 30) : Color.FromArgb(230, 230, 230)))
+        using (var axisBrush = new SolidBrush(_theme.ChartAxis))
         {
             g.FillRectangle(axisBrush, 0, SpectrumHeight, w, AxisHeight);
         }
         double step = NiceStep(span / Math.Max(1, w / 90.0));
         double first = Math.Ceiling((CenterHz + _viewLowHz) / step) * step;
-        using (var font = new Font("Segoe UI", 7.5f))
+        Font font = UiFonts.Mono(7.5f);
         using (var tick = new Pen(_theme.DimText))
         {
             for (double f = first; f < CenterHz + _viewHighHz; f += step)
@@ -341,7 +342,7 @@ public sealed class WaterfallControl : Control
         }
 
         // Channel markers: green while that channel has FLEX sync.
-        using var markerFont = new Font("Segoe UI", 7.5f, FontStyle.Bold);
+        Font markerFont = UiFonts.Mono(7.5f, FontStyle.Bold);
         foreach (Marker m in Markers)
         {
             if (!double.IsNaN(TunedHz) && Math.Abs(m.FrequencyHz - TunedHz) < 1000)
@@ -353,7 +354,7 @@ public sealed class WaterfallControl : Control
             {
                 continue;
             }
-            Color c = m.Synced ? Color.FromArgb(60, 220, 90) : Color.FromArgb(240, 170, 40);
+            Color c = m.Synced ? SyncedColour : WaitingColour;
             float bw = (float)(BandwidthHz / span * w);
             using (var band = new SolidBrush(Color.FromArgb(m.Monitored ? 60 : 35, c)))
             {
@@ -369,7 +370,7 @@ public sealed class WaterfallControl : Control
         {
             float x = XOf(TunedHz);
             bool synced = Markers.Any(m => Math.Abs(m.FrequencyHz - TunedHz) < 1000 && m.Synced);
-            Color c = synced ? Color.FromArgb(60, 220, 90) : Color.FromArgb(255, 70, 70);
+            Color c = synced ? SyncedColour : TunedColour;
             float bw = (float)(BandwidthHz / span * w);
             using (var band = new SolidBrush(Color.FromArgb(45, c)))
             {
@@ -379,7 +380,7 @@ public sealed class WaterfallControl : Control
             {
                 g.DrawLine(pen, x, 0, x, Height);
             }
-            using var big = new Font("Segoe UI", 9f, FontStyle.Bold);
+            Font big = UiFonts.Mono(9f, FontStyle.Bold);
             string label = (TunedHz / 1e6).ToString("0.0000") + " MHz";
             Size size = TextRenderer.MeasureText(label, big);
             int lx = (int)x + 5;
@@ -399,6 +400,11 @@ public sealed class WaterfallControl : Control
             g.DrawRectangle(border, 0, 0, w - 1, Height - 1);
         }
     }
+
+    // Channel markers: green with sync, amber while waiting, the tuning line red until it has sync.
+    private static readonly Color SyncedColour = Color.FromArgb(76, 206, 122);
+    private static readonly Color WaitingColour = Color.FromArgb(232, 168, 56);
+    private static readonly Color TunedColour = Color.FromArgb(236, 84, 72);
 
     private static double NiceStep(double raw)
     {

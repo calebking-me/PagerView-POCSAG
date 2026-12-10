@@ -1,4 +1,5 @@
 using System.Text.Json;
+using PagerScope.Core;
 
 namespace PagerScope.App;
 
@@ -35,6 +36,15 @@ public sealed class AppSettings
     public bool ShowScope { get; set; } = true;
     public bool ShowFrequency { get; set; }
     public bool ShowFrequencyName { get; set; }
+
+    // PagerView-POCSAG: display and alert settings (see docs/UI-AND-ALERTS.md).
+    public bool WrapMessages { get; set; } = true; // show long pages in full, wrapped, instead of on one line
+    public bool CsvLog { get; set; } // also log pages to pages-YYYY-MM-DD.csv
+    public DisplayColorSettings DisplayColors { get; set; } = new();
+    public List<AlertRule> AlertRules { get; set; } = new();
+    public int AlertLevelCount { get; set; } = 3; // 1 to 5
+    public List<AlertLevelSettings> AlertLevels { get; set; } = AlertLevelSettings.Defaults(); // always 5; only the first AlertLevelCount are used
+    public bool AlertSoundsMuted { get; set; }
 
     // Radio (RTL-SDR) input.
     public string Source { get; set; } = "sdr"; // "sdr" or "audio"

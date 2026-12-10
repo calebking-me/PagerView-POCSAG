@@ -3,7 +3,10 @@ using System.Runtime.InteropServices;
 
 namespace PagerScope.App;
 
-// Light and dark colour schemes. The dark one follows the SDR# look: charcoal panels, light grey text.
+// Light and dark colour schemes.
+// PagerView-POCSAG: reworked for a calmer, flatter look. Dark is a neutral graphite (no blue tint, no neon),
+// light is a warm off-white. Both have one accent colour, used sparingly (Start button, check marks, slider
+// fill, focus). Menus, buttons, scroll bars and, on Windows 11, the title bar follow the theme.
 public sealed class Theme
 {
     public bool IsDark { get; private init; }
@@ -27,53 +30,88 @@ public sealed class Theme
     public Color Splitter { get; private init; }
     public Color PaneTitle { get; private init; }
 
+    // PagerView-POCSAG: new colours for the flat controls.
+    public Color Accent { get; private init; }
+    public Color AccentText { get; private init; }
+    public Color ButtonBack { get; private init; }
+    public Color ButtonHover { get; private init; }
+    public Color Good { get; private init; }
+    public Color Warn { get; private init; }
+    public Color Bad { get; private init; }
+    public Color ChartBack { get; private init; }
+    public Color ChartGrid { get; private init; }
+    public Color ChartAxis { get; private init; }
+
     public static readonly Theme Light = new()
     {
         IsDark = false,
-        Back = SystemColors.Control,
-        Panel = SystemColors.Control,
-        Text = SystemColors.ControlText,
-        DimText = Color.FromArgb(90, 90, 90),
-        Border = Color.FromArgb(180, 180, 180),
-        InputBack = SystemColors.Window,
-        GridBack = SystemColors.Window,
-        GridLine = Color.FromArgb(225, 225, 225),
-        HeaderBack = Color.FromArgb(235, 235, 235),
-        Selection = SystemColors.Highlight,
-        SelectionText = SystemColors.HighlightText,
-        MenuHover = Color.FromArgb(205, 230, 247),
-        DamagedBack = Color.FromArgb(255, 228, 225),
-        NumericText = Color.FromArgb(0, 70, 140),
-        ToneText = Color.Gray,
-        SyncBack = Color.FromArgb(198, 239, 206),
-        WarnBack = Color.FromArgb(255, 235, 156),
-        Splitter = Color.FromArgb(200, 200, 200),
-        PaneTitle = Color.FromArgb(225, 225, 225)
+        Back = Color.FromArgb(243, 242, 239),
+        Panel = Color.FromArgb(234, 233, 229),
+        Text = Color.FromArgb(30, 34, 38),
+        DimText = Color.FromArgb(102, 107, 114),
+        Border = Color.FromArgb(207, 205, 199),
+        InputBack = Color.White,
+        GridBack = Color.White,
+        GridLine = Color.FromArgb(236, 234, 230),
+        HeaderBack = Color.FromArgb(243, 242, 239),
+        Selection = Color.FromArgb(211, 227, 247),
+        SelectionText = Color.FromArgb(17, 20, 24),
+        MenuHover = Color.FromArgb(220, 227, 236),
+        DamagedBack = Color.FromArgb(251, 228, 224),
+        NumericText = Color.FromArgb(29, 93, 168),
+        ToneText = Color.FromArgb(128, 133, 140),
+        SyncBack = Color.FromArgb(213, 238, 221),
+        WarnBack = Color.FromArgb(250, 235, 195),
+        Splitter = Color.FromArgb(221, 219, 214),
+        PaneTitle = Color.FromArgb(234, 233, 229),
+        Accent = Color.FromArgb(47, 109, 181),
+        AccentText = Color.White,
+        ButtonBack = Color.White,
+        ButtonHover = Color.FromArgb(238, 237, 233),
+        Good = Color.FromArgb(46, 139, 87),
+        Warn = Color.FromArgb(183, 121, 31),
+        Bad = Color.FromArgb(194, 65, 45),
+        ChartBack = Color.FromArgb(251, 251, 250),
+        ChartGrid = Color.FromArgb(230, 228, 224),
+        ChartAxis = Color.FromArgb(239, 238, 234),
     };
 
     public static readonly Theme Dark = new()
     {
         IsDark = true,
-        Back = Color.FromArgb(37, 37, 38),
-        Panel = Color.FromArgb(45, 45, 48),
-        Text = Color.FromArgb(220, 220, 220),
-        DimText = Color.FromArgb(160, 160, 160),
-        Border = Color.FromArgb(70, 70, 74),
-        InputBack = Color.FromArgb(30, 30, 30),
-        GridBack = Color.FromArgb(24, 24, 24),
-        GridLine = Color.FromArgb(48, 48, 48),
-        HeaderBack = Color.FromArgb(45, 45, 48),
-        Selection = Color.FromArgb(38, 79, 120),
+        Back = Color.FromArgb(28, 30, 33),
+        Panel = Color.FromArgb(36, 39, 43),
+        Text = Color.FromArgb(230, 229, 225),
+        DimText = Color.FromArgb(151, 155, 162),
+        Border = Color.FromArgb(56, 60, 66),
+        InputBack = Color.FromArgb(22, 24, 27),
+        GridBack = Color.FromArgb(25, 27, 30),
+        GridLine = Color.FromArgb(42, 45, 50),
+        HeaderBack = Color.FromArgb(28, 30, 33),
+        Selection = Color.FromArgb(46, 74, 107),
         SelectionText = Color.White,
-        MenuHover = Color.FromArgb(62, 62, 64),
-        DamagedBack = Color.FromArgb(72, 32, 32),
-        NumericText = Color.FromArgb(120, 180, 255),
-        ToneText = Color.FromArgb(130, 130, 130),
-        SyncBack = Color.FromArgb(40, 150, 70),
-        WarnBack = Color.FromArgb(110, 90, 20),
-        Splitter = Color.FromArgb(63, 63, 70),
-        PaneTitle = Color.FromArgb(50, 50, 54)
+        MenuHover = Color.FromArgb(51, 55, 61),
+        DamagedBack = Color.FromArgb(58, 35, 36),
+        NumericText = Color.FromArgb(143, 184, 240),
+        ToneText = Color.FromArgb(128, 133, 140),
+        SyncBack = Color.FromArgb(31, 58, 42),
+        WarnBack = Color.FromArgb(61, 50, 25),
+        Splitter = Color.FromArgb(42, 45, 50),
+        PaneTitle = Color.FromArgb(36, 39, 43),
+        Accent = Color.FromArgb(90, 147, 214),
+        AccentText = Color.White,
+        ButtonBack = Color.FromArgb(44, 48, 53),
+        ButtonHover = Color.FromArgb(54, 59, 65),
+        Good = Color.FromArgb(76, 176, 122),
+        Warn = Color.FromArgb(217, 164, 65),
+        Bad = Color.FromArgb(224, 97, 79),
+        ChartBack = Color.FromArgb(18, 20, 22),
+        ChartGrid = Color.FromArgb(36, 39, 43),
+        ChartAxis = Color.FromArgb(26, 28, 31),
     };
+
+    // PagerView-POCSAG: the fonts of the menus and of the rest of the window (see UiFonts).
+    public static Font UiFont => UiFonts.Sans(9.5f);
 
     // The classic 16-colour Windows palette that PDW labels use, indexed 1..16; 0 means "no colour set".
     private static readonly Color[] LabelColours =
@@ -92,7 +130,13 @@ public sealed class Theme
         {
             return Color.Empty;
         }
-        Color c = LabelColours[index];
+        return Readable(LabelColours[index]);
+    }
+
+    // PagerView-POCSAG: a text colour moved towards white (dark theme) or black (light theme) when it would be
+    // hard to read on the list background. Used for PDW label colours and alert colours.
+    public Color Readable(Color c)
+    {
         float brightness = c.GetBrightness();
         if (IsDark && brightness < 0.55f)
         {
@@ -106,6 +150,13 @@ public sealed class Theme
         return c;
     }
 
+    // PagerView-POCSAG: black or white, whichever reads better on the given background.
+    public static Color TextOn(Color back)
+    {
+        double luma = 0.299 * back.R + 0.587 * back.G + 0.114 * back.B;
+        return luma > 150 ? Color.FromArgb(20, 20, 20) : Color.White;
+    }
+
     public void Apply(Control root)
     {
         ApplyOne(root);
@@ -115,7 +166,7 @@ public sealed class Theme
         }
         if (root is Form form)
         {
-            SetDarkTitleBar(form, IsDark);
+            SetTitleBar(form, this);
         }
     }
 
@@ -131,16 +182,33 @@ public sealed class Theme
                 strip.Renderer = new ThemeRenderer(this);
                 strip.BackColor = Panel;
                 strip.ForeColor = Text;
+                strip.Font = UiFont;
                 ApplyItems(strip.Items);
                 break;
             case TextBox box:
                 box.BackColor = InputBack;
                 box.ForeColor = Text;
-                box.BorderStyle = BorderStyle.FixedSingle;
+                if (box.Tag as string != "keep-colour")
+                {
+                    box.BorderStyle = BorderStyle.FixedSingle;
+                }
+                ThemeScrollBars(box);
+                break;
+            case RichTextBox rich:
+                rich.BackColor = GridBack;
+                rich.ForeColor = Text;
+                ThemeScrollBars(rich);
+                break;
+            case ListBox list:
+                list.BackColor = GridBack;
+                list.ForeColor = Text;
+                list.BorderStyle = BorderStyle.FixedSingle;
+                ThemeScrollBars(list);
                 break;
             case NumericUpDown num:
                 num.BackColor = InputBack;
                 num.ForeColor = Text;
+                num.BorderStyle = BorderStyle.FixedSingle;
                 break;
             case TrackBar bar:
                 bar.BackColor = Back;
@@ -148,22 +216,35 @@ public sealed class Theme
             case ComboBox combo:
                 combo.BackColor = InputBack;
                 combo.ForeColor = Text;
-                combo.FlatStyle = IsDark ? FlatStyle.Flat : FlatStyle.Standard;
+                combo.FlatStyle = FlatStyle.Flat;
                 break;
             case Button button:
-                button.FlatStyle = IsDark ? FlatStyle.Flat : FlatStyle.Standard;
-                button.BackColor = IsDark ? Color.FromArgb(62, 62, 66) : SystemColors.Control;
-                button.ForeColor = Text;
-                button.UseVisualStyleBackColor = !IsDark;
-                button.FlatAppearance.BorderColor = Border;
-                // Tall enough for the text at any Windows scaling, so captions are not clipped at the bottom.
-                int need = TextRenderer.MeasureText("Ag", button.Font).Height + 10;
-                if (button.Height < need)
+                ApplyButton(button);
+                break;
+            case RadioButton { Appearance: Appearance.Button } segment:
+                // A row of these makes a segmented switch (for example Rules | Levels in the alert window).
+                segment.FlatStyle = FlatStyle.Flat;
+                segment.FlatAppearance.BorderColor = Border;
+                segment.FlatAppearance.CheckedBackColor = Selection;
+                segment.FlatAppearance.MouseOverBackColor = ButtonHover;
+                segment.BackColor = ButtonBack;
+                segment.ForeColor = Text;
+                break;
+            case CheckBox or RadioButton:
+                var box2 = (ButtonBase)c;
+                box2.ForeColor = Text;
+                box2.BackColor = c.Parent?.BackColor ?? Back;
+                if (IsDark)
                 {
-                    button.MinimumSize = new Size(button.MinimumSize.Width, need);
-                    button.Height = need;
+                    // The standard Windows check box is white; the flat one takes the theme colours.
+                    box2.FlatStyle = FlatStyle.Flat;
+                    box2.FlatAppearance.BorderColor = Border;
+                    box2.FlatAppearance.CheckedBackColor = InputBack;
                 }
-                button.Padding = Padding.Empty;
+                else
+                {
+                    box2.FlatStyle = FlatStyle.Standard;
+                }
                 break;
             case SplitContainer split:
                 split.BackColor = Splitter;
@@ -173,19 +254,49 @@ public sealed class Theme
             case LevelMeter meter:
                 meter.Theme = this;
                 break;
+            case IThemed themed:
+                themed.Theme = this;
+                break;
             default:
                 if (c.Tag as string == "pane-title")
                 {
                     c.BackColor = PaneTitle;
                     c.ForeColor = Text;
                 }
+                else if (c.Tag as string == "dim")
+                {
+                    c.BackColor = c.Parent?.BackColor ?? Back;
+                    c.ForeColor = DimText;
+                }
                 else if (c.Tag as string != "keep-colour")
                 {
-                    c.BackColor = c is Form ? Back : Back;
+                    c.BackColor = Back;
                     c.ForeColor = Text;
                 }
                 break;
         }
+    }
+
+    // Flat buttons. A button tagged "primary" is filled with the accent colour (Start, Save, OK...).
+    public void ApplyButton(Button button)
+    {
+        bool primary = button.Tag as string == "primary";
+        button.FlatStyle = FlatStyle.Flat;
+        button.UseVisualStyleBackColor = false;
+        button.BackColor = primary ? Accent : ButtonBack;
+        button.ForeColor = primary ? AccentText : Text;
+        button.FlatAppearance.BorderColor = primary ? Accent : Border;
+        button.FlatAppearance.MouseOverBackColor = primary ? ControlPaint.Light(Accent, 0.15f) : ButtonHover;
+        button.FlatAppearance.MouseDownBackColor = primary ? ControlPaint.Dark(Accent, 0.05f) : Selection;
+        button.Cursor = Cursors.Hand;
+        // Tall enough for the text at any Windows scaling, so captions are not clipped at the bottom.
+        int need = TextRenderer.MeasureText("Ag", button.Font).Height + 10;
+        if (button.Height < need)
+        {
+            button.MinimumSize = new Size(button.MinimumSize.Width, need);
+            button.Height = need;
+        }
+        button.Padding = new Padding(6, 0, 6, 0);
     }
 
     public void ApplyItems(ToolStripItemCollection items)
@@ -208,6 +319,7 @@ public sealed class Theme
         menu.Renderer = new ThemeRenderer(this);
         menu.BackColor = Panel;
         menu.ForeColor = Text;
+        menu.Font = UiFont;
         ApplyItems(menu.Items);
     }
 
@@ -223,10 +335,11 @@ public sealed class Theme
         grid.DefaultCellStyle.SelectionBackColor = Selection;
         grid.DefaultCellStyle.SelectionForeColor = SelectionText;
         grid.ColumnHeadersDefaultCellStyle.BackColor = HeaderBack;
-        grid.ColumnHeadersDefaultCellStyle.ForeColor = Text;
+        grid.ColumnHeadersDefaultCellStyle.ForeColor = DimText;
         grid.ColumnHeadersDefaultCellStyle.SelectionBackColor = HeaderBack;
-        grid.ColumnHeadersDefaultCellStyle.SelectionForeColor = Text;
-        grid.ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.Single;
+        grid.ColumnHeadersDefaultCellStyle.SelectionForeColor = DimText;
+        // A single line under the headers, none between them.
+        grid.ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.None;
         grid.RowHeadersDefaultCellStyle.BackColor = HeaderBack;
         grid.RowHeadersDefaultCellStyle.ForeColor = Text;
         grid.RowHeadersDefaultCellStyle.SelectionBackColor = Selection;
@@ -234,26 +347,70 @@ public sealed class Theme
         {
             ApplyMenu(grid.ContextMenuStrip);
         }
+        ThemeScrollBars(grid);
     }
+
+    // PagerView-POCSAG: dark scroll bars in the dark theme (Windows 10 1809 and later; older Windows keeps
+    // the light ones). A DataGridView's scroll bars are child controls; other controls draw their own.
+    public void ThemeScrollBars(Control c)
+    {
+        string name = IsDark ? "DarkMode_Explorer" : "Explorer";
+        void Set(Control target)
+        {
+            if (!target.IsHandleCreated)
+            {
+                target.HandleCreated += (_, _) => Set(target);
+                return;
+            }
+            try
+            {
+                SetWindowTheme(target.Handle, name, null);
+            }
+            catch (Exception)
+            {
+                // uxtheme is missing or too old: keep the standard scroll bars.
+            }
+        }
+        if (c is DataGridView)
+        {
+            foreach (Control bar in c.Controls.OfType<ScrollBar>())
+            {
+                Set(bar);
+            }
+        }
+        else
+        {
+            Set(c);
+        }
+    }
+
+    [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
+    private static extern int SetWindowTheme(IntPtr hwnd, string pszSubAppName, string? pszSubIdList);
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
 
-    // Windows 10 1809+ can draw a dark title bar; older systems ignore the request.
-    private static void SetDarkTitleBar(Form form, bool dark)
+    // Windows 10 1809+ can draw a dark title bar; Windows 11 can also colour it to match the window
+    // (PagerView-POCSAG). Older systems ignore the requests.
+    private static void SetTitleBar(Form form, Theme theme)
     {
         if (!form.IsHandleCreated)
         {
-            form.HandleCreated += (_, _) => SetDarkTitleBar(form, dark);
+            form.HandleCreated += (_, _) => SetTitleBar(form, theme);
             return;
         }
         try
         {
-            int value = dark ? 1 : 0;
+            int value = theme.IsDark ? 1 : 0;
             if (DwmSetWindowAttribute(form.Handle, 20, ref value, sizeof(int)) != 0)
             {
                 DwmSetWindowAttribute(form.Handle, 19, ref value, sizeof(int));
             }
+            // DWMWA_CAPTION_COLOR (35) and DWMWA_TEXT_COLOR (36) take a COLORREF (0x00BBGGRR).
+            int caption = ColorTranslator.ToWin32(theme.Panel);
+            int text = ColorTranslator.ToWin32(theme.Text);
+            DwmSetWindowAttribute(form.Handle, 35, ref caption, sizeof(int));
+            DwmSetWindowAttribute(form.Handle, 36, ref text, sizeof(int));
         }
         catch (Exception)
         {
@@ -261,6 +418,7 @@ public sealed class Theme
         }
     }
 
+    // Flat menus: a soft highlight under the pointer, a plain check mark in the accent colour, thin separators.
     private sealed class ThemeRenderer : ToolStripProfessionalRenderer
     {
         private readonly Theme _t;
@@ -279,8 +437,59 @@ public sealed class Theme
 
         protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e)
         {
-            e.ArrowColor = _t.Text;
+            e.ArrowColor = _t.DimText;
             base.OnRenderArrow(e);
+        }
+
+        protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
+        {
+            ToolStripItem item = e.Item;
+            bool open = item is ToolStripMenuItem { DropDown.Visible: true } && item.IsOnDropDown == false;
+            if (!(item.Selected || open) || !item.Enabled && item.IsOnDropDown)
+            {
+                return;
+            }
+            Rectangle r = item.IsOnDropDown ? new Rectangle(3, 1, item.Width - 6, item.Height - 2) : new Rectangle(0, 0, item.Width, item.Height);
+            using var brush = new SolidBrush(_t.MenuHover);
+            e.Graphics.FillRectangle(brush, r);
+        }
+
+        protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            Rectangle r = e.ImageRectangle;
+            SmoothingMode old = g.SmoothingMode;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            float s = Math.Min(r.Width, r.Height);
+            float x = r.Left + (r.Width - s) / 2f, y = r.Top + (r.Height - s) / 2f;
+            using var pen = new Pen(_t.Accent, Math.Max(1.6f, s / 8f)) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
+            g.DrawLines(pen, new[] { new PointF(x + s * 0.2f, y + s * 0.52f), new PointF(x + s * 0.42f, y + s * 0.74f), new PointF(x + s * 0.82f, y + s * 0.28f) });
+            g.SmoothingMode = old;
+        }
+
+        protected override void OnRenderSeparator(ToolStripSeparatorRenderEventArgs e)
+        {
+            using var pen = new Pen(_t.Border);
+            int y = e.Item.Height / 2;
+            e.Graphics.DrawLine(pen, 28, y, e.Item.Width - 4, y);
+        }
+
+        protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e)
+        {
+            using var pen = new Pen(_t.Border);
+            if (e.ToolStrip is ToolStripDropDown)
+            {
+                e.Graphics.DrawRectangle(pen, 0, 0, e.ToolStrip.Width - 1, e.ToolStrip.Height - 1);
+            }
+            else if (e.ToolStrip is StatusStrip)
+            {
+                e.Graphics.DrawLine(pen, 0, 0, e.ToolStrip.Width, 0);
+            }
+        }
+
+        protected override void OnRenderStatusStripSizingGrip(ToolStripRenderEventArgs e)
+        {
+            // No grip dots: the window edge resizes as usual.
         }
     }
 
@@ -294,33 +503,42 @@ public sealed class Theme
             UseSystemColors = false;
         }
 
-        private bool D => _t.IsDark;
-        public override Color MenuStripGradientBegin => D ? _t.Panel : base.MenuStripGradientBegin;
-        public override Color MenuStripGradientEnd => D ? _t.Panel : base.MenuStripGradientEnd;
-        public override Color ToolStripDropDownBackground => D ? _t.Panel : base.ToolStripDropDownBackground;
-        public override Color ImageMarginGradientBegin => D ? _t.Panel : base.ImageMarginGradientBegin;
-        public override Color ImageMarginGradientMiddle => D ? _t.Panel : base.ImageMarginGradientMiddle;
-        public override Color ImageMarginGradientEnd => D ? _t.Panel : base.ImageMarginGradientEnd;
-        public override Color MenuItemSelected => D ? _t.MenuHover : base.MenuItemSelected;
-        public override Color MenuItemSelectedGradientBegin => D ? _t.MenuHover : base.MenuItemSelectedGradientBegin;
-        public override Color MenuItemSelectedGradientEnd => D ? _t.MenuHover : base.MenuItemSelectedGradientEnd;
-        public override Color MenuItemPressedGradientBegin => D ? _t.MenuHover : base.MenuItemPressedGradientBegin;
-        public override Color MenuItemPressedGradientMiddle => D ? _t.MenuHover : base.MenuItemPressedGradientMiddle;
-        public override Color MenuItemPressedGradientEnd => D ? _t.MenuHover : base.MenuItemPressedGradientEnd;
-        public override Color MenuItemBorder => D ? _t.Border : base.MenuItemBorder;
-        public override Color MenuBorder => D ? _t.Border : base.MenuBorder;
-        public override Color SeparatorDark => D ? _t.Border : base.SeparatorDark;
-        public override Color SeparatorLight => D ? _t.Border : base.SeparatorLight;
-        public override Color CheckBackground => D ? Color.FromArgb(0, 122, 204) : base.CheckBackground;
-        public override Color CheckSelectedBackground => D ? Color.FromArgb(0, 122, 204) : base.CheckSelectedBackground;
-        public override Color CheckPressedBackground => D ? Color.FromArgb(0, 122, 204) : base.CheckPressedBackground;
-        public override Color StatusStripGradientBegin => D ? _t.Panel : base.StatusStripGradientBegin;
-        public override Color StatusStripGradientEnd => D ? _t.Panel : base.StatusStripGradientEnd;
-        public override Color ToolStripBorder => D ? _t.Panel : base.ToolStripBorder;
+        public override Color MenuStripGradientBegin => _t.Panel;
+        public override Color MenuStripGradientEnd => _t.Panel;
+        public override Color ToolStripDropDownBackground => _t.Panel;
+        public override Color ImageMarginGradientBegin => _t.Panel;
+        public override Color ImageMarginGradientMiddle => _t.Panel;
+        public override Color ImageMarginGradientEnd => _t.Panel;
+        public override Color MenuItemSelected => _t.MenuHover;
+        public override Color MenuItemSelectedGradientBegin => _t.MenuHover;
+        public override Color MenuItemSelectedGradientEnd => _t.MenuHover;
+        public override Color MenuItemPressedGradientBegin => _t.MenuHover;
+        public override Color MenuItemPressedGradientMiddle => _t.MenuHover;
+        public override Color MenuItemPressedGradientEnd => _t.MenuHover;
+        public override Color MenuItemBorder => _t.MenuHover;
+        public override Color MenuBorder => _t.Border;
+        public override Color SeparatorDark => _t.Border;
+        public override Color SeparatorLight => _t.Border;
+        public override Color CheckBackground => Color.Transparent;
+        public override Color CheckSelectedBackground => Color.Transparent;
+        public override Color CheckPressedBackground => Color.Transparent;
+        public override Color StatusStripGradientBegin => _t.Panel;
+        public override Color StatusStripGradientEnd => _t.Panel;
+        public override Color ToolStripBorder => _t.Panel;
+        public override Color ToolStripGradientBegin => _t.Panel;
+        public override Color ToolStripGradientMiddle => _t.Panel;
+        public override Color ToolStripGradientEnd => _t.Panel;
     }
 }
 
-// A wide signal-level bar with a peak marker, a target zone and a percentage readout.
+// PagerView-POCSAG: a control that draws itself in the theme colours (see Theme.Apply).
+public interface IThemed
+{
+    Theme Theme { get; set; }
+}
+
+// A wide signal-level bar with a peak marker, a target zone and a readout.
+// PagerView-POCSAG: flat (no gradient), with the readout in the mono font.
 public sealed class LevelMeter : Control
 {
     private float _value;
@@ -333,6 +551,7 @@ public sealed class LevelMeter : Control
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
         Height = 22;
         Width = 360;
+        Font = UiFonts.Mono(8.5f);
     }
 
     public Theme Theme
@@ -385,7 +604,7 @@ public sealed class LevelMeter : Control
         // The 20%..90% zone is where the decoder is happiest.
         int zoneStart = (int)(bounds.Width * 0.2f);
         int zoneEnd = (int)(bounds.Width * 0.9f);
-        using (var zone = new SolidBrush(_theme.IsDark ? Color.FromArgb(34, 48, 34) : Color.FromArgb(232, 245, 232)))
+        using (var zone = new SolidBrush(Color.FromArgb(_theme.IsDark ? 22 : 28, _theme.Good)))
         {
             g.FillRectangle(zone, zoneStart, 1, zoneEnd - zoneStart, bounds.Height - 1);
         }
@@ -393,8 +612,8 @@ public sealed class LevelMeter : Control
         int fill = (int)(bounds.Width * _value);
         if (fill > 0)
         {
-            Color c = Alert || _value > 0.95f ? Color.FromArgb(220, 60, 50) : _value < 0.2f ? Color.FromArgb(220, 170, 40) : Color.FromArgb(60, 180, 90);
-            using var bar = new LinearGradientBrush(new Rectangle(0, 0, Math.Max(1, fill), bounds.Height), ControlPaint.Light(c, 0.3f), c, LinearGradientMode.Vertical);
+            Color c = Alert || _value > 0.95f ? _theme.Bad : _value < 0.2f ? _theme.Warn : _theme.Good;
+            using var bar = new SolidBrush(Color.FromArgb(_theme.IsDark ? 200 : 220, c));
             g.FillRectangle(bar, 1, 3, fill - 1, bounds.Height - 5);
         }
 
@@ -403,20 +622,20 @@ public sealed class LevelMeter : Control
             for (int i = 1; i < 10; i++)
             {
                 int x = bounds.Width * i / 10;
-                g.DrawLine(tick, x, bounds.Height - 4, x, bounds.Height - 1);
+                g.DrawLine(tick, x, bounds.Height - 3, x, bounds.Height - 1);
             }
         }
         int px = (int)(bounds.Width * _peak);
         if (px > 1)
         {
             using var peak = new Pen(_theme.Text, 2);
-            g.DrawLine(peak, px, 2, px, bounds.Height - 2);
+            g.DrawLine(peak, px, 3, px, bounds.Height - 3);
         }
         using (var border = new Pen(_theme.Border))
         {
             g.DrawRectangle(border, bounds);
         }
         string text = Caption ?? $"{_value * 100:0}%";
-        TextRenderer.DrawText(g, text, Font, bounds, _theme.Text, TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+        TextRenderer.DrawText(g, text, Font, new Rectangle(bounds.X, bounds.Y, bounds.Width - 6, bounds.Height), _theme.Text, TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
     }
 }

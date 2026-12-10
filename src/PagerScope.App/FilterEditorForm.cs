@@ -24,7 +24,7 @@ public sealed class FilterEditorForm : Form
         Width = 1000;
         Height = 600;
         StartPosition = FormStartPosition.CenterParent;
-        Font = new Font("Segoe UI", 9f);
+        Font = UiFonts.Sans(9f); // PagerView-POCSAG: bundled font (was Segoe UI 9)
 
         var help = new Label
         {

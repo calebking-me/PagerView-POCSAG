@@ -6,7 +6,7 @@ namespace PagerScope.App;
 // shows the span of the ticked channels and warns when they will not all fit.
 public sealed class ChannelsForm : Form
 {
-    private readonly CheckedListBox _list = new() { Dock = DockStyle.Fill, CheckOnClick = true, IntegralHeight = false, Font = new Font("Consolas", 11f) };
+    private readonly CheckedListBox _list = new() { Dock = DockStyle.Fill, CheckOnClick = true, IntegralHeight = false, Font = UiFonts.Mono(11f) }; // PagerView-POCSAG: bundled font (was Consolas 11)
     private readonly Label _span = new() { Dock = DockStyle.Bottom, Height = 46, Padding = new Padding(8, 4, 8, 0), UseMnemonic = false };
     private readonly double _maxSpanHz;
 
@@ -18,7 +18,7 @@ public sealed class ChannelsForm : Form
         StartPosition = FormStartPosition.CenterParent;
         Size = new Size(460, 460);
         MinimumSize = new Size(360, 300);
-        Font = new Font("Segoe UI", 9f);
+        Font = UiFonts.Sans(9f); // PagerView-POCSAG: bundled font (was Segoe UI 9)
 
         var help = new Label
         {

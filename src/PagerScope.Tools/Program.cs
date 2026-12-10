@@ -9,6 +9,7 @@ if (args.Length == 0)
     Console.WriteLine("pagerscope-cli decode <file.wav>");
     Console.WriteLine("pagerscope-cli gen <flex1600-2|flex1600-4|flex3200-2|flex3200-4|pocsag512|pocsag1200|pocsag2400> <out.wav> [--rate N] [--noise X] [--invert] [--ppm N]");
     Console.WriteLine("pagerscope-cli selftest");
+    Console.WriteLine("pagerscope-cli alerttest");
     return 1;
 }
 
@@ -228,6 +229,9 @@ switch (args[0])
     }
     case "selftest":
         return SelfTest.Run();
+    case "alerttest":
+        // PagerView-POCSAG: only the quick alert, CSV and search checks (they also run as part of selftest).
+        return SelfTest.AlertChecks() == 0 ? 0 : 1;
     default:
         Console.Error.WriteLine("unknown command");
         return 1;
