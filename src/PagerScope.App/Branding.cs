@@ -3,7 +3,7 @@ namespace PagerScope.App;
 /// <summary>Logo, icon and the start-up splash screen.</summary>
 internal static class Branding
 {
-    public const string Version = "0.9.0";
+    public const string Version = "0.9.1";
 
     private static Icon? _icon;
 
@@ -69,7 +69,7 @@ internal sealed class SplashForm : Form
         using var green = new SolidBrush(Color.FromArgb(190, 255, 220));
         using var dim = new SolidBrush(Color.FromArgb(90, 170, 130));
         g.DrawString("PagerView", title, green, 240, 60);
-        g.DrawString("FLEX pager decoder", sub, dim, 246, 115);
+        g.DrawString("FLEX and POCSAG pager decoder", sub, dim, 246, 115);
         g.DrawString("v" + Branding.Version, sub, dim, 246, 140);
         g.DrawString(_status, small, dim, 246, 200);
     }

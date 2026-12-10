@@ -574,7 +574,7 @@ public sealed partial class MainForm
             _engine.MonitorFrequencyHz = hz;
         }
         UpdateMarkers();
-        _statusText.Text = $"Decoding FLEX on {hz / 1e6:0.0000} MHz ({_settings.Channels.Count} channels)";
+        _statusText.Text = $"Decoding pages on {hz / 1e6:0.0000} MHz ({_settings.Channels.Count} channels)";
     }
 
     private void RemoveChannel(double hz)
@@ -615,7 +615,7 @@ public sealed partial class MainForm
 
     private void AskForChannel()
     {
-        using var form = new Form { Text = "Add a FLEX channel", Width = 320, Height = 150, FormBorderStyle = FormBorderStyle.FixedDialog, StartPosition = FormStartPosition.CenterParent, MinimizeBox = false, MaximizeBox = false };
+        using var form = new Form { Text = "Add a channel", Width = 320, Height = 150, FormBorderStyle = FormBorderStyle.FixedDialog, StartPosition = FormStartPosition.CenterParent, MinimizeBox = false, MaximizeBox = false };
         var label = new Label { Text = "Frequency in MHz (for example 929.6625):", AutoSize = true, Left = 12, Top = 14 };
         var box = new TextBox { Left = 12, Top = 38, Width = 280 };
         var ok = new Button { Text = "Add", DialogResult = DialogResult.OK, Left = 136, Top = 72, Width = 75 };
@@ -773,7 +773,7 @@ public sealed partial class MainForm
             _freqDisplay.Hz = tuned;
         }
         _radioInfo.Text = _settings.Channels.Count == 0
-            ? "Click the waterfall on a FLEX signal to tune and decode it"
+            ? "Click the waterfall on a FLEX or POCSAG signal to tune and decode it"
             : $"{_settings.Channels.Count} channel{(_settings.Channels.Count == 1 ? "" : "s")} decoding. Dongle centre {_settings.CenterHz / 1e6:0.000} MHz.";
     }
 
@@ -866,7 +866,7 @@ public sealed partial class MainForm
         _engine = engine;
         _sdr = sdr;
         sdr.Start();
-        _statusText.Text = $"Listening on {_sdrNames[index]}, {_settings.Channels.Count} FLEX channel(s)";
+        _statusText.Text = $"Listening on {_sdrNames[index]}, {_settings.Channels.Count} channel(s)";
         UpdateMarkers();
         return true;
     }
@@ -943,4 +943,7 @@ public sealed partial class MainForm
     }
 
     private bool RadioSynced => _engine?.Channels.Any(c => c.Synced) ?? false;
+
+    // What the first channel with sync is receiving, e.g. "FLEX" or "POCSAG 1200" (PagerView-POCSAG).
+    private string RadioSyncName => _engine?.Channels.FirstOrDefault(c => c.Synced)?.Hub.SyncName ?? "FLEX";
 }

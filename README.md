@@ -11,6 +11,10 @@ PagerView does one thing: FLEX. I'm a long-time PDW (and WinFlex before that) us
 a single, modern program for watching pager traffic, with the favorites and ignore rules PDW users already know. Need POCSAG? I'm thinking about adding it. 
 
 
+> **This fork (PagerView-POCSAG) also decodes POCSAG**: 512, 1200 and 2400 bps, numeric, alphanumeric and
+> tone-only pages, on the same channels and with the same favorites and ignore rules as FLEX. No setting is needed.
+> See [docs/POCSAG.md](docs/POCSAG.md) for how it works, what changed, and how it was tested.
+
 ![PagerView decoding several FLEX channels](docs/screenshot-1.png)
 
 ---

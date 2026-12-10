@@ -87,7 +87,7 @@ public sealed partial class MainForm : Form
 
     public MainForm()
     {
-        Text = "PagerView " + Branding.Version + " - FLEX pager decoder";
+        Text = "PagerView " + Branding.Version + " - FLEX and POCSAG pager decoder";
         Icon = Branding.AppIcon;
         Width = 1200;
         Height = 860;
@@ -515,7 +515,7 @@ public sealed partial class MainForm : Form
         "WITH AN RTL-SDR DONGLE (no SDR# or audio cable needed)\n" +
         "1. Close SDR# (only one program can use a dongle at a time). The USB driver SDR# uses (Zadig / WinUSB) is all PagerView needs.\n" +
         "2. Input menu > pick the dongle, then Start (or F5).\n" +
-        "3. Click a FLEX signal on the waterfall to tune it (or drag the red tuning line). It turns green when FLEX frames are received.\n" +
+        "3. Click a FLEX or POCSAG signal on the waterfall to tune it (or drag the red tuning line). It turns green when FLEX or POCSAG is received.\n" +
         "   Right-click the waterfall to decode extra channels at the same time. Mouse wheel zooms, dragging pans.\n" +
         "4. Gain: start with Auto. If the ADC bar says overload, lower the gain. Bias-T powers an LNA or active antenna.\n" +
         "5. Floor and Range set the waterfall colours. The Signal bar shows the tuned channel's signal-to-noise ratio.\n\n" +
@@ -1028,7 +1028,7 @@ public sealed partial class MainForm : Form
         DecoderHub? hub = _hub;
         if (_running && _engine != null)
         {
-            _syncLabel.Text = RadioSynced ? "FLEX sync" : _engine.Channels.Count == 0 ? "No channel" : "Searching";
+            _syncLabel.Text = RadioSynced ? RadioSyncName + " sync" : _engine.Channels.Count == 0 ? "No channel" : "Searching";
             _syncLabel.BackColor = RadioSynced ? _theme.SyncBack : _theme.PaneTitle;
         }
         else if (!_running || hub == null)
@@ -1038,7 +1038,7 @@ public sealed partial class MainForm : Form
         }
         else if (hub.Synced)
         {
-            _syncLabel.Text = "FLEX sync";
+            _syncLabel.Text = hub.SyncName + " sync";
             _syncLabel.BackColor = _theme.SyncBack;
         }
         else if (hub.InputLevel < 0.01)
@@ -1095,15 +1095,15 @@ public sealed partial class MainForm : Form
         _statusText.Text = "Decoding " + Path.GetFileName(dialog.FileName) + "...";
         try
         {
-            int frames = await Task.Run(() =>
+            (int frames, int batches) = await Task.Run(() =>
             {
                 float[] samples = WavFile.Read(dialog.FileName, out int rate);
                 var hub = CreateHub(rate);
                 hub.Process(samples);
                 hub.Flush();
-                return hub.FramesDecoded;
+                return (hub.FramesDecoded, hub.PocsagBatches);
             });
-            _statusText.Text = $"Decoded {Path.GetFileName(dialog.FileName)}: {frames} FLEX frames found";
+            _statusText.Text = $"Decoded {Path.GetFileName(dialog.FileName)}: {frames} FLEX frames and {batches} POCSAG batches found";
         }
         catch (Exception ex)
         {
