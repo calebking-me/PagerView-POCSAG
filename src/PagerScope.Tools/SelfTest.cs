@@ -10,7 +10,7 @@ public static class SelfTest
         {
             return IqChecks();
         }
-        string[] kinds = { "flex1600-2", "flex1600-4", "flex3200-2", "flex3200-4" };
+        string[] kinds = { "flex1600-2", "flex1600-4", "flex3200-2", "flex3200-4", "pocsag512", "pocsag1200", "pocsag2400" };
         int[] rates = { 22050, 44100, 48000 };
         double[] noises = { 0, 0.08, 0.15 };
         double[] highPasses = { 0, 150, 300 };
@@ -76,7 +76,7 @@ public static class SelfTest
         int failures = 0;
         const double IqRate = 2_400_000;
         const double Offset = 312_500;
-        foreach (string kind in new[] { "flex1600-2", "flex1600-4", "flex3200-2", "flex3200-4" })
+        foreach (string kind in new[] { "flex1600-2", "flex1600-4", "flex3200-2", "flex3200-4", "pocsag512", "pocsag1200", "pocsag2400" })
         foreach ((double snrDb, bool neighbour) in Environment.GetEnvironmentVariable("PAGERSCOPE_SNRS") is string snrs
             ? snrs.Split(',').Select(v => (double.Parse(v), false)).ToArray()
             : new[] { (30.0, false), (14.0, false), (25.0, true) })
@@ -346,6 +346,10 @@ public static class SelfTest
 
     private static List<TestPage> Expected(string kind)
     {
+        if (kind.StartsWith("pocsag"))
+        {
+            return Signals.PocsagPagesA.Concat(Signals.PocsagPagesB).Select(p => p.Page).ToList();
+        }
         bool four = kind.EndsWith("-4");
         bool fast = kind.Contains("3200");
         var list = new List<TestPage>(Signals.FlexPagesA);

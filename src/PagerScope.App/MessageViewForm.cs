@@ -21,7 +21,7 @@ public sealed class MessageViewForm : Form
         KeyPreview = true;
         KeyDown += (_, e) => { if (e.KeyCode == Keys.Escape) Close(); };
 
-        string header = $"{m.Time:yyyy-MM-dd HH:mm:ss}    {(m.FrequencyHz > 0 ? (m.FrequencyHz / 1e6).ToString("0.0000") + " MHz    " : "")}Capcode {m.CapcodeText}"
+        string header = $"{m.Time:yyyy-MM-dd HH:mm:ss}    {(m.FrequencyHz > 0 ? (m.FrequencyHz / 1e6).ToString("0.0000") + " MHz    " : "")}{(m.Protocol.Length > 0 ? m.Protocol + "    " : "")}Capcode {m.CapcodeText}"
             + (string.IsNullOrWhiteSpace(label) ? "" : "    " + label)
             + (m.RepairedWords > 0 ? $"    (weak signal: {m.RepairedWords} word{(m.RepairedWords == 1 ? "" : "s")} repaired)" : "");
         if (others != null && others.Count > 0)

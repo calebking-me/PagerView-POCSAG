@@ -5,6 +5,8 @@ namespace PagerScope.Core;
 // sound-card and SDR audio paths often contain a DC-blocking high-pass, which makes long runs of
 // equal symbols sag toward zero and ruins 4-level data. The corner of that filter is not known,
 // so a small bank of corrections is tried and the frame decides which one worked.
+// PagerView-POCSAG: the hub also runs one PocsagDecoder on the same audio (see the _pocsag field), so every
+// channel and the sound-card input decode FLEX and POCSAG at the same time with no setting to choose.
 public sealed class DecoderHub
 {
     // Each chain: the high-pass corner it undoes, and whether it also runs decision feedback for whatever
@@ -48,6 +50,11 @@ public sealed class DecoderHub
     private readonly Dictionary<(int, int), Pending> _pending = new();
     private long _samples;
 
+    // PagerView-POCSAG: POCSAG decoding (all three speeds) next to the FLEX chains. It gets the gain-adjusted audio
+    // and does its own high-pass correction (see PocsagDecoder's constructor), and its pages go straight out:
+    // POCSAG has no frames to pick a best copy of and no fragments to join. Null when turned off with PAGERSCOPE_POCSAG=0.
+    private readonly PocsagDecoder? _pocsag;
+
     private sealed class Pending
     {
         public long FirstSample;
@@ -69,6 +76,14 @@ public sealed class DecoderHub
             decoder.FrameDecoded = f => OnFrame(chain, f);
             _chains[i] = (new HighPassCompensator(sampleRate, Chains[i].Adaptive ? 0 : Chains[i].CornerHz), decoder);
         }
+        if (PocsagDecoder.Enabled)
+        {
+            _pocsag = new PocsagDecoder(sampleRate, adaptHighPass: !fromIq)
+            {
+                MessageDecoded = m => MessageDecoded?.Invoke(m),
+                BatchInfo = s => FrameInfo?.Invoke(s)
+            };
+        }
     }
 
     public double SampleRate { get; }
@@ -83,7 +98,13 @@ public sealed class DecoderHub
 
     public double InputLevel { get; private set; }
 
-    public bool Synced => _chains.Any(c => c.Decoder.Synced);
+    public bool Synced => _chains.Any(c => c.Decoder.Synced) || _pocsag?.Synced == true;
+
+    // What has sync, for the status display: "FLEX", or e.g. "POCSAG 1200" (PagerView-POCSAG).
+    public string SyncName => _pocsag?.Synced == true && !_chains.Any(c => c.Decoder.Synced) ? _pocsag.SyncName : "FLEX";
+
+    // POCSAG batches received (PagerView-POCSAG); FramesDecoded counts FLEX frames only.
+    public int PocsagBatches => _pocsag?.BatchesDecoded ?? 0;
 
     public int FramesDecoded { get; private set; }
 
@@ -106,6 +127,7 @@ public sealed class DecoderHub
             {
                 _chains[i].Decoder.Process(_chains[i].Compensator.Process(s));
             }
+            _pocsag?.Process(s);
         }
         _samples += samples.Length;
         InputLevel = peak;
@@ -117,6 +139,7 @@ public sealed class DecoderHub
     {
         FlushPending(true);
         _joiner.Flush();
+        _pocsag?.Flush();
     }
 
     private void OnFrame(int chain, FlexFrame frame)
