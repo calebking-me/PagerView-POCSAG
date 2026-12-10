@@ -130,13 +130,7 @@ public sealed class Theme
         {
             return Color.Empty;
         }
-        return Readable(LabelColours[index]);
-    }
-
-    // PagerView-POCSAG: a text colour moved towards white (dark theme) or black (light theme) when it would be
-    // hard to read on the list background. Used for PDW label colours and alert colours.
-    public Color Readable(Color c)
-    {
+        Color c = LabelColours[index];
         float brightness = c.GetBrightness();
         if (IsDark && brightness < 0.55f)
         {
@@ -148,6 +142,35 @@ public sealed class Theme
             return Color.FromArgb(c.R * 2 / 3, c.G * 2 / 3, c.B * 2 / 3);
         }
         return c;
+    }
+
+    // PagerView-POCSAG: an alert's text colour on the list, mixed towards the theme's text colour until it stands
+    // out from the list background (contrast ratio 3:1 or more). So amber chosen on the dark theme turns a darker
+    // amber on the white list of the light theme, instead of fading into it.
+    public Color OnList(Color c)
+    {
+        for (int i = 0; i < 10 && Contrast(c, GridBack) < 3.0; i++)
+        {
+            c = Color.FromArgb((c.R * 4 + Text.R) / 5, (c.G * 4 + Text.G) / 5, (c.B * 4 + Text.B) / 5);
+        }
+        return c;
+    }
+
+    // WCAG relative luminance and contrast ratio.
+    private static double Luminance(Color c)
+    {
+        static double Channel(int v)
+        {
+            double s = v / 255.0;
+            return s <= 0.03928 ? s / 12.92 : Math.Pow((s + 0.055) / 1.055, 2.4);
+        }
+        return 0.2126 * Channel(c.R) + 0.7152 * Channel(c.G) + 0.0722 * Channel(c.B);
+    }
+
+    private static double Contrast(Color a, Color b)
+    {
+        double la = Luminance(a), lb = Luminance(b);
+        return (Math.Max(la, lb) + 0.05) / (Math.Min(la, lb) + 0.05);
     }
 
     // PagerView-POCSAG: black or white, whichever reads better on the given background.
@@ -217,6 +240,10 @@ public sealed class Theme
                 combo.BackColor = InputBack;
                 combo.ForeColor = Text;
                 combo.FlatStyle = FlatStyle.Flat;
+                break;
+            case Button { Tag: "keep-colour" } swatch:
+                // Colour swatches show their own colour; only the frame follows the theme.
+                swatch.FlatAppearance.BorderColor = Border;
                 break;
             case Button button:
                 ApplyButton(button);

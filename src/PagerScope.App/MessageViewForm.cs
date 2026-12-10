@@ -53,6 +53,11 @@ public sealed class MessageViewForm : Form
             ScrollBars = RichTextBoxScrollBars.Vertical,
         };
         box.LinkClicked += (_, e) => OpenLink(e.LinkText);
+        // PagerView-POCSAG: colour the text itself too; some RichEdit versions give text set after ForeColor the
+        // default black, which cannot be read on the dark theme.
+        box.SelectAll();
+        box.SelectionColor = theme.Text;
+        box.Select(0, 0);
         var bodyPanel = new Panel { Dock = DockStyle.Fill, Padding = new Padding(8), BackColor = theme.GridBack };
         bodyPanel.Controls.Add(box);
 

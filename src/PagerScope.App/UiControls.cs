@@ -301,10 +301,17 @@ public sealed class StatusBadge : Control, IThemed
         }
     }
 
+    private const float Dot = 8;
+
+    // The dot sits in a circle as wide as the badge is tall; the text follows it.
+    private float DotCentre => Height / 2f + 1;
+
+    private int TextLeft => (int)(DotCentre + Dot / 2 + 7);
+
     protected override void OnTextChanged(EventArgs e)
     {
         base.OnTextChanged(e);
-        Width = TextRenderer.MeasureText(Text, Font).Width + Height + 8;
+        Width = TextLeft + TextRenderer.MeasureText(Text, Font, Size.Empty, TextFormatFlags.NoPadding).Width + 12;
         Invalidate();
     }
 
@@ -323,12 +330,11 @@ public sealed class StatusBadge : Control, IThemed
             g.FillPath(brush, path);
             g.DrawPath(pen, path);
         }
-        float d = 8;
         using (var brush = new SolidBrush(dot))
         {
-            g.FillEllipse(brush, Height / 2f - d / 2 + 2, Height / 2f - d / 2, d, d);
+            g.FillEllipse(brush, DotCentre - Dot / 2, Height / 2f - Dot / 2, Dot, Dot);
         }
-        var text = new Rectangle(Height / 2 + 8, 0, Width - Height / 2 - 10, Height);
+        var text = new Rectangle(TextLeft, 0, Width - TextLeft, Height);
         TextRenderer.DrawText(g, Text, Font, text, _theme.Text, TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.NoPadding);
     }
 

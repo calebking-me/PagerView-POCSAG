@@ -85,7 +85,10 @@ public sealed class AlertsForm : Form
         {
             Shown += (_, _) =>
             {
-                _grid.CurrentCell = _grid.Rows[0].Cells[newRule.Pattern.Length > 0 ? ColLevel : ColPattern];
+                // A keyword taken from a page usually needs shortening, so its text is ready to edit; a capcode
+                // only needs its level.
+                bool capcode = newRule.Kind == AlertMatchKind.Capcode && newRule.Pattern.Length > 0;
+                _grid.CurrentCell = _grid.Rows[0].Cells[capcode ? ColLevel : ColPattern];
                 _grid.BeginEdit(true);
             };
         }
@@ -130,7 +133,7 @@ public sealed class AlertsForm : Form
         _grid.DefaultCellStyle.Padding = new Padding(4, 2, 4, 2);
         _grid.RowTemplate.Height = 30;
         _grid.DataError += (_, e) => e.ThrowException = false;
-        _grid.Columns.Add(new DataGridViewCheckBoxColumn { HeaderText = "On", Width = 44, ToolTipText = "Untick to switch the rule off without deleting it" });
+        _grid.Columns.Add(new DataGridViewCheckBoxColumn { HeaderText = "On", Width = 44, FlatStyle = FlatStyle.Flat, ToolTipText = "Untick to switch the rule off without deleting it" });
         _levelColumn.DisplayMember = "Text";
         _levelColumn.ValueMember = "Value";
         _grid.Columns.Add(_levelColumn);
@@ -138,8 +141,8 @@ public sealed class AlertsForm : Form
         kind.Items.AddRange(KindText, KindCapcode);
         _grid.Columns.Add(kind);
         _grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Keyword, phrase or capcodes", AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill, MinimumWidth = 180 });
-        _grid.Columns.Add(new DataGridViewCheckBoxColumn { HeaderText = "Match case", Width = 84, ToolTipText = "Upper and lower case must match exactly (keywords only)" });
-        _grid.Columns.Add(new DataGridViewCheckBoxColumn { HeaderText = "Whole word", Width = 88, ToolTipText = "Not when the keyword is part of a longer word: CPR does not match CPRS (keywords only)" });
+        _grid.Columns.Add(new DataGridViewCheckBoxColumn { HeaderText = "Match case", Width = 84, FlatStyle = FlatStyle.Flat, ToolTipText = "Upper and lower case must match exactly (keywords only)" });
+        _grid.Columns.Add(new DataGridViewCheckBoxColumn { HeaderText = "Whole word", Width = 88, FlatStyle = FlatStyle.Flat, ToolTipText = "Not when the keyword is part of a longer word: CPR does not match CPRS (keywords only)" });
         _grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Note (shown with the alert)", Width = 190 });
         _grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Hits", Width = 54, ReadOnly = true });
         _grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Last hit", Width = 140, ReadOnly = true });
@@ -159,8 +162,8 @@ public sealed class AlertsForm : Form
         _grid.CellValueChanged += (_, _) => UpdateSample();
         _grid.CurrentCellDirtyStateChanged += (_, _) =>
         {
-            // Tick boxes and drop-downs take effect at once (not when the cell is left).
-            if (_grid.CurrentCell is DataGridViewCheckBoxCell or DataGridViewComboBoxCell)
+            // Tick boxes take effect at once (not when the cell is left).
+            if (_grid.CurrentCell is DataGridViewCheckBoxCell)
             {
                 _grid.CommitEdit(DataGridViewDataErrorContexts.Commit);
             }
@@ -290,6 +293,8 @@ public sealed class AlertsForm : Form
             Tag = "dim"
         });
         _levelCount.ValueChanged += (_, _) => BuildLevelCards();
+        Shown += (_, _) => EqualizeCards();
+        _levelList.Resize += (_, _) => EqualizeCards();
         _levelsPage.Controls.Add(_levelList);
         _levelsPage.Controls.Add(top);
         BuildLevelCards();
@@ -308,9 +313,28 @@ public sealed class AlertsForm : Form
         }
         _theme.Apply(_levelList);
         _levelList.ResumeLayout();
+        EqualizeCards();
     }
 
-    // One level: name and look on the first line, what it does on the second, the sound on the third.
+    // All level cards as wide as the widest one (or the window), so their borders line up. Done again once the
+    // window is shown, when the cards have their final fonts, and when it is resized.
+    private void EqualizeCards()
+    {
+        List<Control> cards = _levelList.Controls.Cast<Control>().ToList();
+        foreach (Control c in cards)
+        {
+            c.MinimumSize = Size.Empty;
+        }
+        int width = Math.Max(cards.Select(c => c.PreferredSize.Width).DefaultIfEmpty(0).Max(),
+                             _levelList.ClientSize.Width - _levelList.Padding.Horizontal - SystemInformation.VerticalScrollBarWidth - 4);
+        foreach (Control c in cards)
+        {
+            c.MinimumSize = new Size(width, 0);
+        }
+    }
+
+    // One level: name and look on the first line, what it does (and a Test button) on the second, the sound on
+    // the third (and the tone's pitch and beeps on a fourth when the sound is a tone).
     private Control LevelCard(int index)
     {
         AlertLevelSettings s = _levels[index];
@@ -327,13 +351,15 @@ public sealed class AlertsForm : Form
             Color highlight = DisplayColors.Parse(s.Highlight);
             Color text = DisplayColors.Parse(s.TextColor);
             preview.BackColor = highlight.IsEmpty ? _theme.GridBack : highlight;
-            preview.ForeColor = !text.IsEmpty ? (highlight.IsEmpty ? _theme.Readable(text) : text) : highlight.IsEmpty ? _theme.Text : Theme.TextOn(highlight);
+            preview.ForeColor = !text.IsEmpty ? (highlight.IsEmpty ? _theme.OnList(text) : text) : highlight.IsEmpty ? _theme.Text : Theme.TextOn(highlight);
             preview.Font = UiFonts.Sans(10f, s.Bold ? FontStyle.Bold : FontStyle.Regular);
         }
 
-        // Line 1: name, bold, colours, preview.
+        // Line 1: name, bold, colours, preview. Everything keeps its place from card to card, so the cards line up.
         var line1 = Line();
-        line1.Controls.Add(new Label { Text = $"Level {index + 1}", AutoSize = true, Font = UiFonts.Sans(10.5f, FontStyle.Bold), Padding = new Padding(0, 6, 8, 0) });
+        Font titleFont = UiFonts.Sans(10.5f, FontStyle.Bold);
+        int titleWidth = Enumerable.Range(1, 5).Max(n => TextRenderer.MeasureText($"Level {n}", titleFont).Width) + 8;
+        line1.Controls.Add(new Label { Text = $"Level {index + 1}", AutoSize = true, Font = titleFont, Padding = new Padding(0, 6, 8, 0), MinimumSize = new Size(titleWidth, 0) });
         var name = new TextBox { Text = s.Name, Width = 130, Margin = new Padding(3, 4, 12, 3) };
         name.TextChanged += (_, _) => s.Name = name.Text;
         line1.Controls.Add(name);
@@ -349,14 +375,17 @@ public sealed class AlertsForm : Form
         line1.Controls.Add(preview);
         card.Controls.Add(line1);
 
-        // Line 2: flash and pop-up.
+        // Line 2: flash, pop-up and Test (here rather than after the sound settings, which change length).
         var line2 = Line();
         var flash = new CheckBox { Text = "Flash PagerView's taskbar button", Checked = s.FlashTaskbar, AutoSize = true, Margin = new Padding(3, 4, 16, 3) };
         flash.CheckedChanged += (_, _) => s.FlashTaskbar = flash.Checked;
         var popup = new CheckBox { Text = "Pop-up alert window (stays on top until dismissed)", Checked = s.PopUp, AutoSize = true, Margin = new Padding(3, 4, 16, 3) };
         popup.CheckedChanged += (_, _) => s.PopUp = popup.Checked;
+        var test = new Button { Text = "Test this level", AutoSize = true, Margin = new Padding(3, 2, 3, 3) };
+        test.Click += (_, _) => _test(s, index + 1);
         line2.Controls.Add(flash);
         line2.Controls.Add(popup);
+        line2.Controls.Add(test);
         card.Controls.Add(line2);
 
         // Line 3: the sound. Only the settings for the chosen kind of sound are shown.
@@ -372,7 +401,7 @@ public sealed class AlertsForm : Form
         windows.SelectedIndexChanged += (_, _) => s.WindowsSound = (string)windows.SelectedItem!;
 
         var tone = Line();
-        tone.Margin = new Padding(0);
+        tone.Margin = new Padding(52, 0, 0, 2);
         NumericUpDown hz = Number(100, 5000, s.ToneHz, 64);
         NumericUpDown hz2 = Number(0, 5000, s.ToneHz2, 64);
         NumericUpDown ms = Number(30, 2000, s.ToneMs, 60);
@@ -407,8 +436,6 @@ public sealed class AlertsForm : Form
         NumericUpDown volume = Number(0, 100, s.Volume, 52);
         volume.ValueChanged += (_, _) => s.Volume = (int)volume.Value;
         var percent = Small("%");
-        var test = new Button { Text = "Test this level", AutoSize = true, Margin = new Padding(12, 2, 3, 3) };
-        test.Click += (_, _) => _test(s, index + 1);
 
         void ShowSoundSettings()
         {
@@ -423,21 +450,25 @@ public sealed class AlertsForm : Form
         }
         sound.SelectedIndexChanged += (_, _) => ShowSoundSettings();
         line3.Controls.Add(Small("Sound"));
-        line3.Controls.AddRange(new Control[] { sound, windows, tone, file, volumeLabel, volume, percent, test });
+        line3.Controls.AddRange(new Control[] { sound, windows, file, volumeLabel, volume, percent });
         card.Controls.Add(line3);
+        card.Controls.Add(tone);
         ShowSoundSettings();
         UpdatePreview();
         return card;
     }
 
-    // A colour swatch (click to choose) with a small button to clear it.
+    // A colour swatch (click to choose) with a small button to clear it. The clear button sits in a fixed-size
+    // slot, so hiding it does not move the controls after it.
     private Control ColourPicker(string caption, Func<string> get, Action<string> set)
     {
         var row = Line();
         row.Margin = new Padding(0, 0, 12, 0);
         row.Controls.Add(Small(caption));
         var swatch = new Button { Width = 64, Height = 26, FlatStyle = FlatStyle.Flat, Margin = new Padding(3, 3, 2, 3), Tag = "keep-colour" };
-        var clear = new Button { Text = "×", Width = 26, Height = 26, Margin = new Padding(0, 3, 3, 3) };
+        var clear = new Button { Text = "×", Width = 26, Height = 26, Location = new Point(0, 3) };
+        var slot = new Panel { Width = 29, Height = 32, Margin = new Padding(0) };
+        slot.Controls.Add(clear);
         void Show()
         {
             Color c = DisplayColors.Parse(get());
@@ -462,10 +493,8 @@ public sealed class AlertsForm : Form
             set("");
             Show();
         };
-        // Themed after Apply (which would repaint the swatch in the button colour).
-        swatch.HandleCreated += (_, _) => Show();
         row.Controls.Add(swatch);
-        row.Controls.Add(clear);
+        row.Controls.Add(slot);
         Show();
         return row;
     }

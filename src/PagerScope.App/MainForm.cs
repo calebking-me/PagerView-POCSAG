@@ -233,6 +233,11 @@ public sealed partial class MainForm : Form
         _status.Items.Add(_statusText);
         _status.Items.Add(_radioInfo);
         _status.Items.Add(_countText);
+        // PagerView-POCSAG: the counts are shorter now; the tooltip says what the hidden ones are.
+        _status.ShowItemToolTips = true;
+        _countText.AutoToolTip = false;
+        _countText.ToolTipText = "Pages not shown: ignored by an ignore rule, unreadable (encrypted or data), test and keep-alive pages,\n" +
+                                 "and repeats of a page to the same pager. View > Show hidden pages too lists them greyed, with the reason.";
 
         _scope.Visible = _showScope.Checked;
         _scope.Height = 90;
@@ -1570,7 +1575,7 @@ public sealed partial class MainForm : Form
         {
             logNote += "   Alert sound: " + AlertSounds.LastError;
         }
-        _countText.Text = $"{_shownCount} shown \u00b7 {_favoriteCount} favorites \u00b7 {_alertCount} alerts \u00b7 {(_settings.UseIgnoreRules ? $"{_ignoredCount} ignored" : "IGNORE RULES OFF")} \u00b7 {_unreadableCount} unreadable hidden \u00b7 {_testCount} test/keep-alive hidden \u00b7 {_duplicateCount} repeats dropped{logNote}";
+        _countText.Text = $"{_shownCount} shown \u00b7 {_favoriteCount} favorites \u00b7 {_alertCount} alerts     Hidden: {(_settings.UseIgnoreRules ? $"{_ignoredCount} ignored" : "IGNORE RULES OFF")}, {_unreadableCount} unreadable, {_testCount} test/keep-alive, {_duplicateCount} repeats{logNote}";
     }
 
     private DateTime _csvRetryAt;
@@ -1811,7 +1816,7 @@ public sealed partial class MainForm : Form
             }
             else if (!text.IsEmpty)
             {
-                row.DefaultCellStyle.ForeColor = _theme.Readable(text);
+                row.DefaultCellStyle.ForeColor = _theme.OnList(text);
             }
             if (s.Bold)
             {
