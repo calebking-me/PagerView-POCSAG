@@ -71,6 +71,7 @@ Changed files, every change small and marked "PagerView-POCSAG" where it is not 
 | `src/PagerScope.App/MainForm.Radio.cs` | `RadioSyncName`; four status texts no longer say FLEX only. |
 | `src/PagerScope.App/MessageViewForm.cs` | Page window header shows the protocol (e.g. "POCSAG 1200" or "FLEX 1600/2"). |
 | `src/PagerScope.App/Branding.cs`, `PagerScope.App.csproj` | "FLEX and POCSAG pager decoder". |
+| `src/PagerScope.App/Updater.cs` | `Repo` points at this fork instead of `YYC-CDN/PagerView`. **Do not merge this line upstream.** |
 | `src/PagerScope.Tools/Signals.cs` | POCSAG test pages and transmissions. |
 | `src/PagerScope.Tools/SelfTest.cs` | POCSAG speeds added to the existing sound-card and over-the-air test matrices. |
 | `src/PagerScope.Tools/Program.cs` | `gen` usage line lists the POCSAG kinds. |
@@ -108,5 +109,8 @@ Results when this was written:
   snap to 6.25 kHz, which is close enough.
 - **POCSAG has no frame numbers**, so unlike FLEX there is no picking the best copy among the high-pass
   correction chains; sound-card POCSAG relies on the adaptive correction alone.
-- **The self-updater** still checks the original PagerView releases (`Updater.Repo`). "Update now" would replace
-  this fork with upstream PagerView, without POCSAG.
+- **The self-updater** checks this fork's releases (`Updater.Repo`), so it never replaces this build with
+  upstream PagerView. Until the fork publishes a release it always reports PagerView as up to date. A release it
+  can install needs a version tag newer than the running build (e.g. `v0.9.1`) and the app zip
+  `PagerView-<version>-win-x64.zip` attached, built as described in `build/BUILD.txt`. As before, the download
+  is trusted because it comes from GitHub over HTTPS; nothing else (such as a signature) is checked.

@@ -12,7 +12,9 @@ namespace PagerScope.App;
 // put back and the old version keeps running.
 public static class Updater
 {
-    public const string Repo = "YYC-CDN/PagerView";
+    // PagerView-POCSAG: updates come from this fork's own releases. Upstream PagerView is "YYC-CDN/PagerView";
+    // pointed there, "Update now" would replace this build with one that has no POCSAG.
+    public const string Repo = "calebking-me/PagerView-POCSAG";
     public const string ReleasesPage = "https://github.com/" + Repo + "/releases";
 
     public static string AppFolder => AppContext.BaseDirectory;
