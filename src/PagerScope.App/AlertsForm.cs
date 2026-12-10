@@ -17,7 +17,8 @@ public sealed class AlertsForm : Form
     private readonly Theme _theme;
     private readonly Action<AlertLevelSettings, int> _test;
     private readonly DataGridView _grid = new();
-    private readonly DataGridViewComboBoxColumn _levelColumn = new() { HeaderText = "Level", Width = 140, FlatStyle = FlatStyle.Flat, ValueType = typeof(int) };
+    // The drop-down button shows only on the selected cell: Windows draws it light grey, whatever the theme.
+    private readonly DataGridViewComboBoxColumn _levelColumn = new() { HeaderText = "Level", Width = 140, FlatStyle = FlatStyle.Flat, ValueType = typeof(int), DisplayStyleForCurrentCellOnly = true };
     private readonly NumericUpDown _levelCount = new() { Minimum = 1, Maximum = 5, Width = 56 };
     private readonly FlowLayoutPanel _levelList = new() { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, Padding = new Padding(8) };
     private readonly Panel _rulesPage = new() { Dock = DockStyle.Fill };
@@ -127,7 +128,9 @@ public sealed class AlertsForm : Form
         _grid.AllowUserToResizeRows = false;
         _grid.RowHeadersVisible = false;
         _grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
-        _grid.EditMode = DataGridViewEditMode.EditOnEnter;
+        // Cells are edited as in the favorites and ignore rules window (type, F2 or double-click), except that one
+        // click opens a drop-down (see CellClick below). Escape then cancels an edit, and closes the window only
+        // when nothing is being edited.
         _grid.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize;
         _grid.ColumnHeadersDefaultCellStyle.Font = UiFonts.Sans(9f, FontStyle.Bold);
         _grid.DefaultCellStyle.Padding = new Padding(4, 2, 4, 2);
@@ -137,7 +140,7 @@ public sealed class AlertsForm : Form
         _levelColumn.DisplayMember = "Text";
         _levelColumn.ValueMember = "Value";
         _grid.Columns.Add(_levelColumn);
-        var kind = new DataGridViewComboBoxColumn { HeaderText = "Alert on", Width = 100, FlatStyle = FlatStyle.Flat };
+        var kind = new DataGridViewComboBoxColumn { HeaderText = "Alert on", Width = 100, FlatStyle = FlatStyle.Flat, DisplayStyleForCurrentCellOnly = true };
         kind.Items.AddRange(KindText, KindCapcode);
         _grid.Columns.Add(kind);
         _grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Keyword, phrase or capcodes", AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill, MinimumWidth = 180 });
@@ -160,6 +163,18 @@ public sealed class AlertsForm : Form
             AddRow(newRule, atTop: true);
         }
         _grid.CellValueChanged += (_, _) => UpdateSample();
+        _grid.CellClick += (_, e) =>
+        {
+            if (e.RowIndex < 0 || e.ColumnIndex < 0 || _grid.Columns[e.ColumnIndex] is not DataGridViewComboBoxColumn)
+            {
+                return;
+            }
+            _grid.BeginEdit(false);
+            if (_grid.EditingControl is ComboBox combo)
+            {
+                combo.DroppedDown = true;
+            }
+        };
         _grid.CurrentCellDirtyStateChanged += (_, _) =>
         {
             // Tick boxes take effect at once (not when the cell is left).

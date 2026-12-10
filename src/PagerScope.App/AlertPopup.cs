@@ -7,8 +7,9 @@ namespace PagerScope.App;
 //
 // A small window in the bottom-right corner of the screen PagerView is on. It stays on top of other programs
 // without taking the keyboard away from them, flashes in the level's colour for a few seconds, and stays until
-// Dismiss is pressed. A new alert replaces the one shown (and says how many came before it). Show in list
-// brings PagerView to the front with the page selected.
+// Dismiss is pressed. A new alert of the same or a higher level replaces the one shown; a milder one does not
+// cover it. Either way the window counts the other alerts ("+2 other alerts"), which are all in the list.
+// Show in list brings PagerView to the front with the page selected.
 public sealed class AlertPopup : Form
 {
     private readonly Theme _theme;
@@ -20,7 +21,8 @@ public sealed class AlertPopup : Form
     private string _header = "";
     private string _detail = "";
     private string _body = "";
-    private int _earlier;
+    private int _level;
+    private int _others;
     private readonly Button _show = new() { Text = "Show in list", AutoSize = true };
     private readonly Button _dismiss = new() { Text = "Dismiss", AutoSize = true, Tag = "primary" };
 
@@ -90,13 +92,20 @@ public sealed class AlertPopup : Form
         }
     }
 
-    public void ShowAlert(PagerMessage m, int level, AlertLevelSettings settings, string rule, string channel, Form owner)
+    // test: from a Test button, always shown (even over a stronger alert).
+    public void ShowAlert(PagerMessage m, int level, AlertLevelSettings settings, string rule, string channel, Form owner, bool test = false)
     {
         if (Visible && Message != null)
         {
-            _earlier++;
+            _others++;
+            if (level < _level && !test)
+            {
+                Invalidate();
+                return;
+            }
         }
         Message = m;
+        _level = level;
         _levelColour = DisplayColors.Parse(settings.Highlight) is { IsEmpty: false } h ? h
             : DisplayColors.Parse(settings.TextColor) is { IsEmpty: false } t ? t
             : _theme.Accent;
@@ -176,7 +185,7 @@ public sealed class AlertPopup : Form
             g.FillPath(brush, path);
         }
         TextRenderer.DrawText(g, _levelName, chipFont, chipRect, Theme.TextOn(_levelColour), TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
-        string more = _earlier > 0 ? $"   +{_earlier} earlier" : "";
+        string more = _others == 0 ? "" : _others == 1 ? "   +1 other alert" : $"   +{_others} other alerts";
         TextRenderer.DrawText(g, _header + more, UiFonts.Mono(9.5f), new Rectangle(chipRect.Right + 10, chipRect.Top, Width - chipRect.Right - 10 - Pad, chipRect.Height), _theme.DimText,
             TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
         TextRenderer.DrawText(g, _detail, DetailFont, new Rectangle(Pad + Stripe, DetailTop, Width - 2 * Pad - Stripe, DetailFont.Height + 2), _theme.DimText, TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
@@ -191,7 +200,8 @@ public sealed class AlertPopup : Form
     public void Dismiss()
     {
         _flash.Stop();
-        _earlier = 0;
+        _others = 0;
+        _level = 0;
         Message = null;
         AlertSounds.Stop();
         Hide();

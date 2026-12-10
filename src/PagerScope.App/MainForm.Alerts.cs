@@ -49,14 +49,14 @@ public sealed partial class MainForm
         }
     }
 
-    private void ShowAlertPopup(PagerMessage m, int level, AlertLevelSettings s, string rule)
+    private void ShowAlertPopup(PagerMessage m, int level, AlertLevelSettings s, string rule, bool test = false)
     {
         if (_alertPopup == null || _alertPopup.IsDisposed)
         {
             _alertPopup = new AlertPopup(_theme);
             _alertPopup.ShowRequested += ShowInList;
         }
-        _alertPopup.ShowAlert(m, level, s, rule, m.FrequencyHz > 0 ? ChannelName(m.FrequencyHz) : "", this);
+        _alertPopup.ShowAlert(m, level, s, rule, m.FrequencyHz > 0 ? ChannelName(m.FrequencyHz) : "", this, test);
     }
 
     // The pop-up's Show in list: PagerView to the front with the page's row selected.
@@ -115,7 +115,7 @@ public sealed partial class MainForm
         }
         if (s.PopUp)
         {
-            ShowAlertPopup(m, level, s, "test");
+            ShowAlertPopup(m, level, s, "test", test: true);
         }
         _statusText.Text = AlertSounds.LastError != null ? "Could not play the alert sound: " + AlertSounds.LastError
             : s.Sound == AlertLevelSettings.SoundNone && !s.FlashTaskbar && !s.PopUp ? $"Alert level {level} ({name}) only changes how the page looks in the list."
@@ -224,7 +224,8 @@ public sealed partial class MainForm
     // oldest first. A page grouped on one row lists the other capcodes in "Also sent to".
     private void ExportCsv()
     {
-        List<Entry> entries = _all.Where(e => e.Hidden == null && Passes(e) && MatchesSearch(e)).ToList();
+        // The same pages RebuildGrid puts in the lists (the newest MaxRows), less the greyed hidden ones.
+        List<Entry> entries = _all.Skip(Math.Max(0, _all.Count - MaxRows)).Where(e => e.Hidden == null && Passes(e) && MatchesSearch(e)).ToList();
         if (entries.Count == 0)
         {
             MessageBox.Show(this, "There are no pages in the lists to export.", Text);
